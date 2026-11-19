@@ -85,6 +85,9 @@ namespace JameelCopilot.Services
         /// <summary>Marks a user line Jameel Copilot wrote itself for a chip: it says nothing about the language the user writes in.</summary>
         public const string ChipLineMark = "chip";
 
+        /// <summary>What a pane asks once more when the model used all its tool rounds with no answer: saved as a chip line.</summary>
+        public const string SynthesisRequest = "Using the messages and calendar items already found above, write the complete, concise answer to my original request now (in the language of my original message).";
+
         /// <summary>The language the user writes in this chat; with nothing said yet, the language of the emails.</summary>
         public static string ReplyLanguage(IReadOnlyList<JObject> history, string whenNothingSaid = "the language most of these emails are written in")
         {

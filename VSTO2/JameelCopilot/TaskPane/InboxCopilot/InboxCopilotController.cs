@@ -358,9 +358,6 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             }
         }
 
-        // Asked when the model used all its tool rounds without an answer: Jameel Copilot's own words, saved as such.
-        private const string SynthesisRequest = "Using the messages and calendar items already found above, write the complete, concise answer to my original request now (in the language of my original message).";
-
         // chipId: a chip the pane runs as a turn (QuickActionChip.TryGetPromptChip); null for what the user typed.
         private async Task StartTurnAsync(string userText, string displayOverride = null, string chipId = null)
         {
@@ -450,15 +447,20 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                     // Never leave an empty bubble showing only "Emails used (50)" when the model hit MaxToolRounds:
                     // make one final tool-free synthesis call over the gathered evidence!
                     ctx.UseTools = false;
+                    var beforeSynth = ctx.History.Count;
                     var synth = await _chat.RunTurnAsync(
                         ctx,
-                        SynthesisRequest,
+                        StructuredAnswers.SynthesisRequest,
                         _toolHost,
                         sink,
                         _activeCts.Token);
                     if (!string.IsNullOrWhiteSpace(synth.FinalAssistantText))
                     {
                         result = synth;
+                    }
+                    else
+                    {
+                        ctx.History.RemoveRange(beforeSynth, ctx.History.Count - beforeSynth);   // no answer: the request is not kept either
                     }
                 }
 
@@ -470,7 +472,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                         // not taken for the language the user writes in (StructuredAnswers.ReplyLanguage).
                         var item = ctx.History[i];
                         if ((string)item["role"] == "user" && chipId != null && i == initialSnapshot.Count) item = ChipLine(shownUserText);
-                        else if ((string)item["role"] == "user" && (string)item["content"] == SynthesisRequest) item = ChipLine(SynthesisRequest);
+                        else if ((string)item["role"] == "user" && (string)item["content"] == StructuredAnswers.SynthesisRequest) item = ChipLine(StructuredAnswers.SynthesisRequest);
                         _store.Append(item);
                     }
                     _chats.Save();

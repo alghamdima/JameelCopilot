@@ -308,15 +308,20 @@ namespace JameelCopilot.TaskPane.Chat
                 if (result.StopReason == StopReason.MaxRoundsReached && string.IsNullOrWhiteSpace(result.FinalAssistantText))
                 {
                     ctx.UseTools = false;
+                    var beforeSynth = ctx.History.Count;
                     var synth = await _chat.RunTurnAsync(
                         ctx,
-                        "Using the messages and calendar items already found above, write the complete, concise answer to my original request now (in the language of my original message).",
+                        StructuredAnswers.SynthesisRequest,
                         _toolHost,
                         sink,
                         _activeCts.Token);
                     if (!string.IsNullOrWhiteSpace(synth.FinalAssistantText))
                     {
                         result = synth;
+                    }
+                    else
+                    {
+                        ctx.History.RemoveRange(beforeSynth, ctx.History.Count - beforeSynth);   // no answer: the request is not kept either
                     }
                 }
 
@@ -328,7 +333,14 @@ namespace JameelCopilot.TaskPane.Chat
                 {
                     for (int i = initialSnapshot.Count; i < ctx.History.Count; i++)
                     {
-                        _store.Append(ctx.History[i]);
+                        var item = ctx.History[i];
+                        // Jameel Copilot's own request, not the user's words: marked as a chip line.
+                        if ((string)item["role"] == "user" && (string)item["content"] == StructuredAnswers.SynthesisRequest)
+                        {
+                            item = (JObject)item.DeepClone();
+                            item[StructuredAnswers.ChipLineMark] = true;
+                        }
+                        _store.Append(item);
                     }
                     _chats.Save();
                 }

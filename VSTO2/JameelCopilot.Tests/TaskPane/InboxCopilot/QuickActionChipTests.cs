@@ -125,6 +125,21 @@ namespace JameelCopilot.Tests.TaskPane.InboxCopilot
             Assert.False(QuickActionChip.TryGetPromptChip(null, out _, out _));
         }
 
+        // When the model used all its tool rounds, both panes ask once more in Jameel Copilot's own words:
+        // the request is kept as a chip line, and not at all when it got no answer.
+        [Theory]
+        [InlineData("Chat", "ChatController.cs")]
+        [InlineData("InboxCopilot", "InboxCopilotController.cs")]
+        public void TheRoundLimitRequest_IsNeverSavedAsTheUsers(string folder, string file)
+        {
+            var source = System.IO.File.ReadAllText(JameelCopilot.Tests.Helpers.RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", folder, file));
+
+            Assert.Contains("StructuredAnswers.SynthesisRequest,", source);
+            Assert.DoesNotContain("\"Using the messages and calendar items already found above", source);
+            Assert.Contains("ctx.History.RemoveRange(beforeSynth, ctx.History.Count - beforeSynth);", source);
+            Assert.Contains("== StructuredAnswers.SynthesisRequest)", source);
+        }
+
         [Fact]
         public void ThePane_KnowsNoChipByItsText()
         {
@@ -135,7 +150,7 @@ namespace JameelCopilot.Tests.TaskPane.InboxCopilot
             Assert.Contains("QuickActionChip.TryGetPromptChip(chipId, out var prompt, out var shown)) _ = StartTurnAsync(prompt, shown, chipId);", controller);
             // A chip's turn is saved as the line the user saw, marked as Jameel Copilot's own words.
             Assert.Contains("chipId != null && i == initialSnapshot.Count) item = ChipLine(shownUserText);", controller);
-            Assert.Contains("(string)item[\"content\"] == SynthesisRequest) item = ChipLine(SynthesisRequest);", controller);
+            Assert.Contains("(string)item[\"content\"] == StructuredAnswers.SynthesisRequest) item = ChipLine(StructuredAnswers.SynthesisRequest);", controller);
         }
     }
 }
