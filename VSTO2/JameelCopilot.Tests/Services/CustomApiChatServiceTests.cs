@@ -294,6 +294,19 @@ namespace JameelCopilot.Tests.Services
             Assert.Equal(ok, Assert.Single(_sink.ToolResults).Ok);
         }
 
+        [Theory]
+        [InlineData("{\"data\":{\"error\":1},\"items\":[{\"error\":\"x\"}]}", false)]
+        [InlineData("{\"messages\":[{\"error\":\"x\"}],\"error\":{\"code\":\"y\"}}", true)]
+        [InlineData("{\"error\":null}", true)]
+        [InlineData("{}", false)]
+        [InlineData("", false)]
+        [InlineData(null, false)]
+        [InlineData("{\"a\":1,", false)]
+        public void IsToolError_ReadsOnlyTheTopLevel(string output, bool error)
+        {
+            Assert.Equal(error, CustomApiChatService.IsToolError(output));
+        }
+
         // The line is made from the call's whole arguments, which exist only once the stream ends.
         [Theory]
         [InlineData("outlook_flag_message", "{\"message_id\":\"m1\",\"flag\":\"none\"}", "{\"ok\":true}", "Wrote: cleared an email's flag.")]

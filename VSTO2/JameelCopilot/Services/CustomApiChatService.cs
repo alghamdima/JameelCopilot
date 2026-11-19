@@ -449,13 +449,26 @@ namespace JameelCopilot.Services
                 new JProperty("output", outputJson));
         }
 
-        /// <summary>Tool arguments as they may appear in the log: their size, never their content.</summary>
-        // Tools answer {"error":{"code":...,"message":...}} on failure; "error" inside their data is not one.
+        /// <summary>
+        /// True when a tool answered {"error":...}, the shape every tool fails with;
+        /// "error" inside its data is not a failure. Only the top level's property
+        /// names are read, so a large answer (bodies, attachments) builds no tree.
+        /// </summary>
         internal static bool IsToolError(string outputJson)
         {
             try
             {
-                return JToken.Parse(outputJson) is JObject o && o.Property("error") != null;
+                using (var reader = new JsonTextReader(new StringReader(outputJson ?? "")) { DateParseHandling = DateParseHandling.None })
+                {
+                    if (!reader.Read() || reader.TokenType != JsonToken.StartObject) return false;
+                    while (reader.Read() && reader.TokenType == JsonToken.PropertyName)
+                    {
+                        if ((string)reader.Value == "error") return true;
+                        reader.Read();
+                        reader.Skip();
+                    }
+                    return false;
+                }
             }
             catch (JsonException)
             {
@@ -463,6 +476,7 @@ namespace JameelCopilot.Services
             }
         }
 
+        /// <summary>Tool arguments as they may appear in the log: their size, never their content.</summary>
         internal static string DescribeArgs(string args)
         {
             return (args ?? "").Length + " chars";
