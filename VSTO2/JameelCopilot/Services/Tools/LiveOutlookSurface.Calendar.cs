@@ -57,21 +57,23 @@ namespace JameelCopilot.Services.Tools
                     }
                     // An occurrence moved to another time or day is one of the pattern's exceptions; the
                     // pattern's own day and time do not find it. Only exceptions whose original date is
-                    // within a week of the period are opened: a long series keeps years of them.
-                    Outlook.Exceptions exceptions = null;
-                    try { exceptions = pattern.Exceptions; } catch (COMException) { }
-                    foreach (Outlook.Exception exception in (System.Collections.IEnumerable)exceptions ?? new object[0])
+                    // within a month of the period are opened: a long series keeps years of them.
+                    try
                     {
-                        try
+                        foreach (Outlook.Exception exception in pattern.Exceptions)
                         {
-                            if (exception.Deleted) continue;
-                            var original = exception.OriginalDate;
-                            if (original < from.Date.AddDays(-7) || original > to.Date.AddDays(7)) continue;
-                            var moved = exception.AppointmentItem;
-                            if (moved != null && moved.Start < to && moved.End > from && seen.Add(moved.Start)) found.Add(ToEvent(moved));
+                            try
+                            {
+                                if (exception.Deleted) continue;
+                                var original = exception.OriginalDate;
+                                if (original < from.Date.AddDays(-31) || original > to.Date.AddDays(31)) continue;
+                                var moved = exception.AppointmentItem;
+                                if (moved != null && moved.Start < to && moved.End > from && seen.Add(moved.Start)) found.Add(ToEvent(moved));
+                            }
+                            catch (COMException) { /* one damaged exception does not hide the others */ }
                         }
-                        catch (COMException) { /* one damaged exception does not hide the others */ }
                     }
+                    catch (COMException) { /* the collection itself could not be walked: this series' moves are missed */ }
                     if (found.Count >= 200) break;
                 }
 
