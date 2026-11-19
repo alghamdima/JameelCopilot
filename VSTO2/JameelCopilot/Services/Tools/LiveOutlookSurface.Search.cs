@@ -247,7 +247,7 @@ namespace JameelCopilot.Services.Tools
             }
             catch (COMException ex)
             {
-                try { JameelCopilot.Diagnostics.TraceLog.Write("AggregateMessages GetTable COMException folder=" + folderName + ": " + ex.Message, "LiveOutlookSurface"); } catch { }
+                try { JameelCopilot.Diagnostics.TraceLog.Write("AggregateMessages GetTable COMException folder=" + folderName + ": " + "0x" + ex.HResult.ToString("X8"), "LiveOutlookSurface"); } catch { }
                 return;
             }
 
@@ -291,7 +291,7 @@ namespace JameelCopilot.Services.Tools
             }
             catch (COMException ex)
             {
-                try { JameelCopilot.Diagnostics.TraceLog.Write("AggregateMessages row scan COMException folder=" + folderName + ": " + ex.Message, "LiveOutlookSurface"); } catch { }
+                try { JameelCopilot.Diagnostics.TraceLog.Write("AggregateMessages row scan COMException folder=" + folderName + ": " + "0x" + ex.HResult.ToString("X8"), "LiveOutlookSurface"); } catch { }
             }
         }
 
@@ -373,7 +373,7 @@ namespace JameelCopilot.Services.Tools
             }
             catch (COMException ex)
             {
-                try { JameelCopilot.Diagnostics.TraceLog.Write("BuildSearchScope COMException: " + ex.Message, "LiveOutlookSurface"); } catch { }
+                try { JameelCopilot.Diagnostics.TraceLog.Write("BuildSearchScope COMException: " + "0x" + ex.HResult.ToString("X8"), "LiveOutlookSurface"); } catch { }
             }
 
             var elapsedMs = (long)(DateTimeOffset.UtcNow - started).TotalMilliseconds;
@@ -599,7 +599,7 @@ namespace JameelCopilot.Services.Tools
             }
             catch (COMException ex)
             {
-                try { JameelCopilot.Diagnostics.TraceLog.Write("CollectFolderInputs GetTable COMException folder=" + folderName + ": " + ex.Message, "LiveOutlookSurface"); } catch { }
+                try { JameelCopilot.Diagnostics.TraceLog.Write("CollectFolderInputs GetTable COMException folder=" + folderName + ": " + "0x" + ex.HResult.ToString("X8"), "LiveOutlookSurface"); } catch { }
                 return inputs;
             }
 
@@ -620,7 +620,7 @@ namespace JameelCopilot.Services.Tools
             }
             catch (COMException ex)
             {
-                try { JameelCopilot.Diagnostics.TraceLog.Write("CollectFolderInputs Columns COMException folder=" + folderName + ": " + ex.Message, "LiveOutlookSurface"); } catch { }
+                try { JameelCopilot.Diagnostics.TraceLog.Write("CollectFolderInputs Columns COMException folder=" + folderName + ": " + "0x" + ex.HResult.ToString("X8"), "LiveOutlookSurface"); } catch { }
             }
 
             // Server-side sort using Outlook's index.
@@ -658,7 +658,7 @@ namespace JameelCopilot.Services.Tools
             }
             catch (COMException ex)
             {
-                try { JameelCopilot.Diagnostics.TraceLog.Write("CollectFolderInputs row scan COMException folder=" + folderName + ": " + ex.Message, "LiveOutlookSurface"); } catch { }
+                try { JameelCopilot.Diagnostics.TraceLog.Write("CollectFolderInputs row scan COMException folder=" + folderName + ": " + "0x" + ex.HResult.ToString("X8"), "LiveOutlookSurface"); } catch { }
             }
 
             return inputs;

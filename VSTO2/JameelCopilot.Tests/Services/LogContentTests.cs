@@ -40,6 +40,22 @@ namespace JameelCopilot.Tests.Services
                 .ToList();
 
             Assert.Empty(leaks);
+
+            // The blanking above would hide $"...{filter}...": an interpolated trace line is checked as written.
+            var interpolated = new Regex(@"TraceLog\.Write\(\s*\$@?""[^""]*\{\s*(filter|effectiveFilter|query|args\.(To|From|Cc|Query|SubjectContains|BodyContains))\b");
+            Assert.Empty(Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories)
+                .Where(f => !f.Contains(obj) && interpolated.IsMatch(File.ReadAllText(f))));
+        }
+
+        // Outlook's error text for a bad search condition can quote the condition, which holds the user's words.
+        [Theory]
+        [InlineData("LiveOutlookSurface.Search.cs")]
+        [InlineData("LiveAdvancedSearchHost.cs")]
+        public void TheSearchCode_LogsErrorCodes_NotErrorText(string file)
+        {
+            var source = File.ReadAllText(RepoFiles.Find("VSTO2", "JameelCopilot", "Services", "Tools", file));
+
+            Assert.Empty(TraceStatements(source).Where(s => s.Contains("ex.Message")));
         }
 
         [Fact]

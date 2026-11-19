@@ -92,7 +92,7 @@ namespace JameelCopilot.Services.Tools
                     try { search.Stop(); }
                     catch (COMException ex)
                     {
-                        try { TraceLog.Write("AdvancedSearch Stop COMException tag=" + tag + " " + ex.Message, "LiveHost"); } catch { }
+                        try { TraceLog.Write("AdvancedSearch Stop COMException tag=" + tag + " " + "0x" + ex.HResult.ToString("X8"), "LiveHost"); } catch { }
                     }
                 }
             }, System.Threading.CancellationToken.None)
@@ -120,13 +120,13 @@ namespace JameelCopilot.Services.Tools
                     }
                     catch (COMException ex)
                     {
-                        try { TraceLog.Write("AdvancedSearch result item COMException: " + ex.Message, "LiveHost"); } catch { }
+                        try { TraceLog.Write("AdvancedSearch result item COMException: " + "0x" + ex.HResult.ToString("X8"), "LiveHost"); } catch { }
                     }
                 }
             }
             catch (COMException ex)
             {
-                try { TraceLog.Write("AdvancedSearch results enumeration COMException: " + ex.Message, "LiveHost"); } catch { }
+                try { TraceLog.Write("AdvancedSearch results enumeration COMException: " + "0x" + ex.HResult.ToString("X8"), "LiveHost"); } catch { }
             }
 
             try { TraceLog.Write("AdvancedSearch Complete tag=" + tag + " raw_count=" + items.Count, "LiveHost"); } catch { }
@@ -140,7 +140,7 @@ namespace JameelCopilot.Services.Tools
                 }
                 catch (Exception ex)
                 {
-                    try { TraceLog.Write("Completed handler threw: " + ex.Message, "LiveHost"); } catch { }
+                    try { TraceLog.Write("Completed handler threw: " + ex.GetType().Name, "LiveHost"); } catch { }
                 }
             }
         }
