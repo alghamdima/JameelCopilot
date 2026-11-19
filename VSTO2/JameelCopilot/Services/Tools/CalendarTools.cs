@@ -171,7 +171,7 @@ namespace JameelCopilot.Services.Tools
             ct.ThrowIfCancellationRequested();
             var calendar = surface as ICalendarSurface;
             if (calendar == null) return Task.FromResult(CalendarArgs.Error("the calendar is not available here"));
-            var args = JObject.Parse(argsJson ?? "{}");
+            var args = ToolArgs.Parse(argsJson ?? "{}");
             var from = CalendarArgs.Date(args, "date_from") ?? DateTime.Today;
             var to = CalendarArgs.Date(args, "date_to") ?? from.Date.AddDays(1);
             if (to <= from) return Task.FromResult(CalendarArgs.Error("date_to must be after date_from"));
@@ -206,7 +206,7 @@ namespace JameelCopilot.Services.Tools
             ct.ThrowIfCancellationRequested();
             var calendar = surface as ICalendarSurface;
             if (calendar == null) return Task.FromResult(CalendarArgs.Error("the calendar is not available here"));
-            var args = JObject.Parse(argsJson ?? "{}");
+            var args = ToolArgs.Parse(argsJson ?? "{}");
             var people = (args["attendees"] as JArray ?? new JArray()).Where(t => t.Type == JTokenType.String)
                 .Select(t => ((string)t).Trim()).Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToList();
             var optionalPeople = (args["optional_attendees"] as JArray ?? new JArray()).Where(t => t.Type == JTokenType.String)
@@ -486,7 +486,7 @@ namespace JameelCopilot.Services.Tools
         public Task<string> ExecuteAsync(string argsJson, IOutlookSurface surface, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
-            var proposal = MeetingProposal.Read(JObject.Parse(argsJson ?? "{}"));
+            var proposal = MeetingProposal.Read(ToolArgs.Parse(argsJson ?? "{}"));
             if (proposal == null) return Task.FromResult(CalendarArgs.Error("subject and one to five slots (start, end) are required"));
 
             var roomDisplay = proposal.Room;

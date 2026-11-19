@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -15,24 +14,11 @@ namespace JameelCopilot.Services.Tools
         /// <summary>What a write tool tells the model when Outlook did not change the email.</summary>
         public const string NotChanged = "The email could not be changed. It may have been moved or deleted.";
 
-        /// <summary>
-        /// A write tool's arguments, every value as the model wrote it. JObject.Parse would
-        /// turn "2026-11-19T10:00:00" into a DateTime, written back as "11/19/2026 10:00:00"
-        /// in a category or a subject. Throws on bad JSON, as JObject.Parse does.
-        /// </summary>
-        internal static JObject ParseArgs(string json)
-        {
-            using (var reader = new JsonTextReader(new StringReader(json ?? "")) { DateParseHandling = DateParseHandling.None })
-            {
-                return JObject.Load(reader);
-            }
-        }
-
         /// <summary>The line for a write tool's call; null for any other tool.</summary>
         public static string Line(string toolName, string argsJson)
         {
             JObject args = null;
-            try { args = ParseArgs(argsJson); }
+            try { args = ToolArgs.Parse(argsJson); }   // as the tools read them
             catch (JsonException) { }
             args = args ?? new JObject();
 

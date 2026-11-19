@@ -82,7 +82,7 @@ namespace JameelCopilot.Services.Tools
         public Task<string> ExecuteAsync(string argsJson, IOutlookSurface surface, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
-            var rule = RuleProposal.Read(JObject.Parse(argsJson ?? "{}"));
+            var rule = RuleProposal.Read(ToolArgs.Parse(argsJson ?? "{}"));
             if (rule == null)
             {
                 return Task.FromResult(CalendarArgs.Error("a name, a condition (from or subject_contains) and an action (folder_id or category) are required"));

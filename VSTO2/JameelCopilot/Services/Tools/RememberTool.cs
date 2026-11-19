@@ -21,7 +21,7 @@ namespace JameelCopilot.Services.Tools
         public Task<string> ExecuteAsync(string argsJson, IOutlookSurface surface, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
-            var token = JObject.Parse(argsJson ?? "{}")["note"];
+            var token = ToolArgs.Parse(argsJson ?? "{}")["note"];
             var note = UserMemoryService.Clean(token != null && token.Type == JTokenType.String ? (string)token : null);
             if (note.Length == 0)
             {

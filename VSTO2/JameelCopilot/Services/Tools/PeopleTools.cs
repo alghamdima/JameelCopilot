@@ -80,7 +80,7 @@ namespace JameelCopilot.Services.Tools
             ct.ThrowIfCancellationRequested();
             var book = surface as IPeopleSurface;
             if (book == null) return Task.FromResult(CalendarArgs.Error("the address book is not available here"));
-            var names = (JObject.Parse(argsJson ?? "{}")["names"] as JArray ?? new JArray()).Where(t => t.Type == JTokenType.String)
+            var names = (ToolArgs.Parse(argsJson ?? "{}")["names"] as JArray ?? new JArray()).Where(t => t.Type == JTokenType.String)
                 .Select(t => StructuredAnswers.OneLine((string)t)).Where(s => s.Length > 0 && s.Length <= 200)
                 .Distinct(StringComparer.OrdinalIgnoreCase).Take(10).ToList();
             if (names.Count == 0) return Task.FromResult(CalendarArgs.Error("names is required: one to ten names or email addresses"));
@@ -117,7 +117,7 @@ namespace JameelCopilot.Services.Tools
             ct.ThrowIfCancellationRequested();
             var book = surface as IPeopleSurface;
             if (book == null) return Task.FromResult(CalendarArgs.Error("the address book is not available here"));
-            var args = JObject.Parse(argsJson ?? "{}");
+            var args = ToolArgs.Parse(argsJson ?? "{}");
             var start = CalendarArgs.Date(args, "start");
             var end = CalendarArgs.Date(args, "end");
             if (!start.HasValue || !end.HasValue || end <= start || (end.Value - start.Value).TotalHours > 12)

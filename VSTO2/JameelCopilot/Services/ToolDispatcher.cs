@@ -39,7 +39,7 @@ namespace JameelCopilot.Services
             JObject parsed;
             try
             {
-                parsed = string.IsNullOrWhiteSpace(argsJson) ? new JObject() : JObject.Parse(argsJson);
+                parsed = string.IsNullOrWhiteSpace(argsJson) ? new JObject() : Tools.ToolArgs.Parse(argsJson);
             }
             catch (Exception ex)
             {

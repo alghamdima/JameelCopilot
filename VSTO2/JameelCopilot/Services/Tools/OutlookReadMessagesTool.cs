@@ -25,7 +25,7 @@ namespace JameelCopilot.Services.Tools
             try
             {
                 ct.ThrowIfCancellationRequested();
-                var args = JObject.Parse(string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson);
+                var args = ToolArgs.Parse(string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson);
 
                 string[] ids = (args["ids"] as JArray)?
                     .Select(t => (string)t)

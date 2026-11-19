@@ -18,7 +18,7 @@ namespace JameelCopilot.Services.Tools
         public Task<string> ExecuteAsync(string argsJson, IOutlookSurface surface, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
-            var args = JObject.Parse(argsJson ?? "{}");
+            var args = ToolArgs.Parse(argsJson ?? "{}");
             var includeBodies = (bool?)args["include_full_bodies"] ?? false;
             var maxItemsRaw = (int?)args["max_items"] ?? 5;
             var maxItems = Math.Max(1, Math.Min(20, maxItemsRaw));
