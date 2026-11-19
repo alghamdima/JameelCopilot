@@ -137,7 +137,8 @@ namespace JameelCopilot.Tests.TaskPane.InboxCopilot
             Assert.Contains("StructuredAnswers.SynthesisRequest,", source);
             Assert.DoesNotContain("\"Using the messages and calendar items already found above", source);
             Assert.Contains("ctx.History.RemoveRange(beforeSynth, ctx.History.Count - beforeSynth);", source);
-            Assert.Contains("== StructuredAnswers.SynthesisRequest)", source);
+            Assert.Contains("synthAt = beforeSynth;", source);   // marked by its place, never by matching the user's text
+            Assert.DoesNotContain("== StructuredAnswers.SynthesisRequest", source);
         }
 
         [Fact]
@@ -150,7 +151,7 @@ namespace JameelCopilot.Tests.TaskPane.InboxCopilot
             Assert.Contains("QuickActionChip.TryGetPromptChip(chipId, out var prompt, out var shown)) _ = StartTurnAsync(prompt, shown, chipId);", controller);
             // A chip's turn is saved as the line the user saw, marked as Jameel Copilot's own words.
             Assert.Contains("chipId != null && i == initialSnapshot.Count) item = ChipLine(shownUserText);", controller);
-            Assert.Contains("(string)item[\"content\"] == StructuredAnswers.SynthesisRequest) item = ChipLine(StructuredAnswers.SynthesisRequest);", controller);
+            Assert.Contains("else if (i == synthAt) item = ChipLine(StructuredAnswers.SynthesisRequest);", controller);
         }
     }
 }

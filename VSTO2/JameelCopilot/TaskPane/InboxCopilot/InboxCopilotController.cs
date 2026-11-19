@@ -441,6 +441,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                     Memory = _chats.Memory,
                 };
 
+                var synthAt = -1;   // where the round-limit request sits in the history, when it was answered
                 result = await _chat.RunTurnAsync(ctx, userText, _toolHost, sink, _activeCts.Token);
                 if (result.StopReason == StopReason.MaxRoundsReached && string.IsNullOrWhiteSpace(result.FinalAssistantText))
                 {
@@ -457,10 +458,12 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                     if (!string.IsNullOrWhiteSpace(synth.FinalAssistantText))
                     {
                         result = synth;
+                        synthAt = beforeSynth;
                     }
                     else
                     {
                         ctx.History.RemoveRange(beforeSynth, ctx.History.Count - beforeSynth);   // no answer: the request is not kept either
+                        if (synth.StopReason == StopReason.Cancelled || synth.StopReason == StopReason.Error) result = synth;   // shown as stopped or failed
                     }
                 }
 
@@ -472,7 +475,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                         // not taken for the language the user writes in (StructuredAnswers.ReplyLanguage).
                         var item = ctx.History[i];
                         if ((string)item["role"] == "user" && chipId != null && i == initialSnapshot.Count) item = ChipLine(shownUserText);
-                        else if ((string)item["role"] == "user" && (string)item["content"] == StructuredAnswers.SynthesisRequest) item = ChipLine(StructuredAnswers.SynthesisRequest);
+                        else if (i == synthAt) item = ChipLine(StructuredAnswers.SynthesisRequest);
                         _store.Append(item);
                     }
                     _chats.Save();

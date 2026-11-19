@@ -304,6 +304,7 @@ namespace JameelCopilot.TaskPane.Chat
                 };
 
                 var sink = new WebViewSink(this, assistantId);
+                var synthAt = -1;   // where the round-limit request sits in the history, when it was answered
                 var result = await _chat.RunTurnAsync(ctx, userText, _toolHost, sink, _activeCts.Token);
                 if (result.StopReason == StopReason.MaxRoundsReached && string.IsNullOrWhiteSpace(result.FinalAssistantText))
                 {
@@ -318,10 +319,12 @@ namespace JameelCopilot.TaskPane.Chat
                     if (!string.IsNullOrWhiteSpace(synth.FinalAssistantText))
                     {
                         result = synth;
+                        synthAt = beforeSynth;
                     }
                     else
                     {
                         ctx.History.RemoveRange(beforeSynth, ctx.History.Count - beforeSynth);   // no answer: the request is not kept either
+                        if (synth.StopReason == StopReason.Cancelled || synth.StopReason == StopReason.Error) result = synth;   // shown as stopped or failed
                     }
                 }
 
@@ -335,7 +338,7 @@ namespace JameelCopilot.TaskPane.Chat
                     {
                         var item = ctx.History[i];
                         // Jameel Copilot's own request, not the user's words: marked as a chip line.
-                        if ((string)item["role"] == "user" && (string)item["content"] == StructuredAnswers.SynthesisRequest)
+                        if (i == synthAt)
                         {
                             item = (JObject)item.DeepClone();
                             item[StructuredAnswers.ChipLineMark] = true;
