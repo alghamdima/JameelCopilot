@@ -369,7 +369,8 @@ namespace JameelCopilot.Services.Tools
             var dept = me?.Department ?? "";
             if (dept == "72901") return true;
             var combined = ((me?.JobTitle ?? "") + " " + (manager?.JobTitle ?? "")).ToLowerInvariant();
-            return combined.Contains("it ") || combined.EndsWith(" it") || combined.StartsWith("it")
+            // "it" as a word: "credit analyst" and "audit officer" hold the letters, not the department.
+            return System.Text.RegularExpressions.Regex.IsMatch(combined, @"(^|[^a-z])it([^a-z]|$)")
                 || combined.Contains("information technology") || combined.Contains("technology")
                 || combined.Contains("data ") || combined.Contains("pmo") || combined.Contains("project management");
         }

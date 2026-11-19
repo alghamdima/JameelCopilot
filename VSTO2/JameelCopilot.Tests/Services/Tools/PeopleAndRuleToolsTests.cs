@@ -229,6 +229,22 @@ namespace JameelCopilot.Tests.Services.Tools
             Assert.True(LiveOutlookSurface.IsTechDivision(book.Org.User, book.Org.Manager, false));
         }
 
+        // "IT" is a word in a title, not two letters inside "Credit" or "Audit".
+        [Theory]
+        [InlineData("IT Support Specialist", true)]
+        [InlineData("Head of IT", true)]
+        [InlineData("IT", true)]
+        [InlineData("Manager - IT/Infrastructure", true)]
+        [InlineData("Information Technology Lead", true)]
+        [InlineData("Credit Analyst", false)]
+        [InlineData("Audit Officer", false)]
+        [InlineData("Italian Desk Lead", false)]
+        [InlineData("Credit Risk Manager, Retail", false)]
+        public void TechDivision_ReadsITAsAWord(string title, bool tech)
+        {
+            Assert.Equal(tech, LiveOutlookSurface.IsTechDivision(new OrgPerson { JobTitle = title }, new OrgPerson { JobTitle = "Branch Manager" }, false));
+        }
+
         private sealed class OrgBook : IPeopleSurface, IOrgSurface, IOutlookSurface
         {
             public OrgContextInfo Org;
