@@ -76,7 +76,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 prompts, () => { if (_isReady && !_isDisposed) PushContextStripAndChips(); });
             _rules = new RulesBridge(surface, RunScript);
             _windows = new WindowsBridge(surface, RunScript);
-            _style = new StyleBridge(surface, _chat, _toolHost, () => _prefs.Temperature, BeginSideTurn, EndSideTurn, RunScript);
+            _style = new StyleBridge(surface, _chat, _toolHost, () => _prefs.Temperature, () => _isDisposed || !_isReady || _turnInFlight, RunScript);
         }
 
         public async Task InitializeAsync()
@@ -1122,24 +1122,6 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             }
         }
 
-        // A request outside the chat (Learn my style) holds the turn: no chat turn overlaps it, and Stop or Dispose cancels it.
-        private CancellationToken? BeginSideTurn()
-        {
-            if (_isDisposed || !_isReady || _turnInFlight) return null;
-            _turnInFlight = true;
-            _activeCts = new CancellationTokenSource();
-            _ = RunScript("jameelcopilot.setComposerEnabled(false, true);");
-            return _activeCts.Token;
-        }
-
-        private void EndSideTurn()
-        {
-            _turnInFlight = false;
-            _activeCts?.Dispose();
-            _activeCts = null;
-            _ = RunScript("jameelcopilot.setComposerEnabled(true, false);");
-        }
-
         private Task RunScript(string script) =>
             WebViewScripts.RunAsync(() => _webView, () => _isDisposed, script, "InboxCopilot");
 
@@ -1291,6 +1273,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
         {
             if (_isDisposed) return;
             _isDisposed = true;
+            _style.Cancel();
             try { _selectionDebounce?.Stop(); _selectionDebounce?.Dispose(); } catch { }
             try { _activeCts?.Cancel(); } catch { }
             try

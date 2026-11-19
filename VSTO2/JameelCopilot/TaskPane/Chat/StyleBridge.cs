@@ -15,8 +15,8 @@ namespace JameelCopilot.TaskPane.Chat
     /// <summary>
     /// "Learn my style" in Memory. Jameel Copilot reads a few of the user's sent
     /// emails and drafts one memory note; the page's Remember button saves it,
-    /// so nothing is kept unless the user says so. The request holds the pane's
-    /// turn, so no chat turn overlaps it and Stop or closing the pane cancels it.
+    /// so nothing is kept unless the user says so. One request runs at a time,
+    /// not while a chat turn runs; closing the pane cancels it (<see cref="Cancel"/>).
     /// </summary>
     internal sealed class StyleBridge
     {
@@ -24,21 +24,19 @@ namespace JameelCopilot.TaskPane.Chat
         private readonly CustomApiChatService _chat;
         private readonly IToolHost _toolHost;
         private readonly Func<double?> _temperature;
-        private readonly Func<CancellationToken?> _beginTurn;
-        private readonly Action _endTurn;
+        private readonly Func<bool> _busy;
         private readonly Func<string, Task> _runScript;
+        private readonly object _gate = new object();
+        private CancellationTokenSource _running;
 
-        /// <param name="beginTurn">Takes the pane's turn and gives its token; null when a turn is running.</param>
-        /// <param name="endTurn">Gives the turn back; called once for every turn taken.</param>
         public StyleBridge(IStyleSurface surface, CustomApiChatService chat, IToolHost toolHost,
-            Func<double?> temperature, Func<CancellationToken?> beginTurn, Action endTurn, Func<string, Task> runScript)
+            Func<double?> temperature, Func<bool> busy, Func<string, Task> runScript)
         {
             _surface = surface;
             _chat = chat;
             _toolHost = toolHost;
             _temperature = temperature ?? (() => null);
-            _beginTurn = beginTurn ?? throw new ArgumentNullException(nameof(beginTurn));
-            _endTurn = endTurn ?? throw new ArgumentNullException(nameof(endTurn));
+            _busy = busy ?? (() => false);
             _runScript = runScript ?? throw new ArgumentNullException(nameof(runScript));
         }
 
@@ -57,16 +55,21 @@ namespace JameelCopilot.TaskPane.Chat
                 await Draft("", "Learn my style is not available here.");
                 return;
             }
-            var turn = _beginTurn();
-            if (turn == null)
+            CancellationTokenSource running = null;
+            lock (_gate)
+            {
+                if (!_busy() && _running == null) running = _running = new CancellationTokenSource();
+            }
+            if (running == null)
             {
                 await Draft("", "Finish the active request first.");
                 return;
             }
-            var token = turn.Value;
+            var token = running.Token;
             try
             {
                 var samples = await Task.Run(() => _surface.SampleSentEmails(12), token);
+                token.ThrowIfCancellationRequested();   // closed while Outlook read the sent mail: ask the service nothing
                 if (samples == null || samples.Count == 0)
                 {
                     await Draft("", "No sent emails found to analyze yet.");
@@ -108,8 +111,15 @@ namespace JameelCopilot.TaskPane.Chat
             }
             finally
             {
-                _endTurn();
+                lock (_gate) _running = null;
+                running.Dispose();
             }
+        }
+
+        /// <summary>Cancels the request that runs, if any; the pane calls it when it closes.</summary>
+        public void Cancel()
+        {
+            lock (_gate) _running?.Cancel();
         }
 
         private Task Draft(string note, string status) =>

@@ -28,9 +28,6 @@ namespace JameelCopilot.Tests.TaskPane.Chat
         private readonly Sent _sent = new Sent();
         private readonly List<string> _scripts = new List<string>();
         private bool _busy;
-        private int _turns;
-        private int _ended;
-        private readonly System.Threading.CancellationTokenSource _cts = new System.Threading.CancellationTokenSource();
 
         public StyleBridgeTests()
         {
@@ -43,10 +40,10 @@ namespace JameelCopilot.Tests.TaskPane.Chat
             _config.Dispose();
         }
 
-        private StyleBridge Bridge(IStyleSurface surface = null) =>
-            new StyleBridge(surface ?? _sent, _chat, _tools, () => null,
-                () => { if (_busy) return null; _turns++; return _cts.Token; }, () => _ended++,
-                s => { _scripts.Add(s); return Task.CompletedTask; });
+        private StyleBridge Bridge(IStyleSurface surface) =>
+            new StyleBridge(surface, _chat, _tools, () => null, () => _busy, s => { lock (_scripts) _scripts.Add(s); return Task.CompletedTask; });
+
+        private StyleBridge Bridge() => Bridge(_sent);
 
         private static string Draft(string note, string status) =>
             "jameelcopilot.setMemoryDraft(" + JsonConvert.SerializeObject(note) + ", " + JsonConvert.SerializeObject(status) + ");";
@@ -72,7 +69,6 @@ namespace JameelCopilot.Tests.TaskPane.Chat
             Assert.Contains("--- Sent sample 2 ---", prompt);
             Assert.Contains("Summarize my personal email writing style as one memory note.", prompt);
             Assert.Empty(_tools.Calls);
-            Assert.Equal((1, 1), (_turns, _ended));
         }
 
         [Fact]
@@ -85,21 +81,30 @@ namespace JameelCopilot.Tests.TaskPane.Chat
             Assert.Equal(Draft("", "Finish the active request first."), Assert.Single(_scripts));
             Assert.Equal(0, _sent.AskedFor);
             Assert.Empty(_http.RequestBodies);
-            Assert.Equal(0, _ended);   // no turn taken, none given back
         }
 
-        // Stop (or closing the pane) cancels the turn's token.
+        // Closing the pane cancels a request that runs; one press while another runs asks nothing.
         [Fact]
-        public async Task Stop_CancelsIt_AndGivesTheTurnBack()
+        public async Task ClosingThePane_CancelsIt_AndASecondPressWaits()
         {
             _sent.Emails = new[] { "Hello" };
-            _cts.Cancel();
+            _sent.Hold = new System.Threading.ManualResetEventSlim(false);
+            var bridge = Bridge();
 
-            await Bridge().LearnAsync();
+            var first = bridge.LearnAsync();
+            Assert.True(_sent.Entered.Wait(5000));
+            await bridge.LearnAsync();
+            bridge.Cancel();
+            _sent.Hold.Set();
+            await first;
 
-            Assert.Equal(Draft("", "Stopped."), Assert.Single(_scripts));
+            Assert.Equal(new[] { Draft("", "Finish the active request first."), Draft("", "Stopped.") }, _scripts);
             Assert.Empty(_http.RequestBodies);
-            Assert.Equal((1, 1), (_turns, _ended));
+
+            _sent.Hold = null;
+            Answer("Short.");
+            await bridge.LearnAsync();   // the next press runs again
+            Assert.Equal(Draft("Short.", "Drafted from 1 sent emails - review & press Remember."), _scripts.Last());
         }
 
         // A note cut at the length limit would put the service's notice into every prompt.
@@ -117,11 +122,9 @@ namespace JameelCopilot.Tests.TaskPane.Chat
         [Fact]
         public async Task WithNoOutlook_ItSaysItIsNotAvailable()
         {
-            await new StyleBridge(null, _chat, _tools, () => null, () => { _turns++; return _cts.Token; }, () => _ended++,
-                s => { _scripts.Add(s); return Task.CompletedTask; }).LearnAsync();
+            await Bridge(null).LearnAsync();
 
             Assert.Equal(Draft("", "Learn my style is not available here."), Assert.Single(_scripts));
-            Assert.Equal(0, _turns);
         }
 
         [Fact]
@@ -154,6 +157,17 @@ namespace JameelCopilot.Tests.TaskPane.Chat
             Assert.Equal(Draft("", "Could not analyze style right now."), Assert.Single(_scripts));
         }
 
+        [Theory]
+        [InlineData("Chat", "ChatController.cs")]
+        [InlineData("InboxCopilot", "InboxCopilotController.cs")]
+        public void ClosingEitherPane_CancelsIt(string folder, string file)
+        {
+            var source = System.IO.File.ReadAllText(RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", folder, file));
+            var dispose = source.Substring(source.IndexOf("public void Dispose()", StringComparison.Ordinal));
+
+            Assert.Contains("_style.Cancel();", dispose.Substring(0, dispose.IndexOf("}", StringComparison.Ordinal) + 200));
+        }
+
         [Fact]
         public void OnlyLearnStyle_IsTheBridges()
         {
@@ -169,9 +183,13 @@ namespace JameelCopilot.Tests.TaskPane.Chat
             public IReadOnlyList<string> Emails = new string[0];
             public int AskedFor;
             public bool Throw;
+            public System.Threading.ManualResetEventSlim Hold;
+            public readonly System.Threading.ManualResetEventSlim Entered = new System.Threading.ManualResetEventSlim(false);
 
             public IReadOnlyList<string> SampleSentEmails(int max)
             {
+                Entered.Set();
+                Hold?.Wait(5000);
                 if (Throw) throw new InvalidOperationException("Outlook is busy");
                 AskedFor = max;
                 return Emails.Take(max).ToList();
