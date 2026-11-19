@@ -41,7 +41,7 @@ namespace JameelCopilot.Services.Tools
         private readonly OutlookThreadMarshaller _marshaller;
         private readonly IdResolver _ids;
         private readonly Outlook.Inspector _composeInspector;
-        private readonly Outlook.Explorer _explorer;     // Phase 3a
+        private readonly Outlook.Explorer _explorer;
         private readonly IOutlookAdvancedSearchRunner _runner;
         private readonly IFolderClassifier _classifier;
         private static readonly TimeSpan _searchTimeout = TimeSpan.FromSeconds(30);
@@ -51,7 +51,7 @@ namespace JameelCopilot.Services.Tools
         private const int SnippetChars = 160;
 
         /// <summary>
-        /// Phase 3a / 3b primary constructor. Runner is required and shared
+        /// The runner is required and shared
         /// process-wide so all AdvancedSearch invocations go through one
         /// serialiser and one event subscription.
         /// </summary>
@@ -2655,42 +2655,6 @@ namespace JameelCopilot.Services.Tools
                     catch (COMException) { return ""; }
                     catch (System.Collections.Generic.KeyNotFoundException) { return ""; }
                 };
-
-            return new MessageProjectionInput
-            {
-                Id = id,
-                Subject = subject,
-                From = from,
-                To = SplitAddresses(to),
-                ReceivedAt = receivedAt,
-                HasAttachments = hasAttachments,
-                FolderName = folderName,
-                FolderDefaultItemTypeIsMail = folderIsMail,
-                SnippetFactory = snippetFactory,
-            };
-        }
-
-        // Legacy MailItem-based projection. Kept for any future code path
-        // that already has a MailItem in hand and wants to avoid the round
-        // trip back through GetItemFromID. Not used by CollectFolderInputs
-        // any more.
-        private MessageProjectionInput BuildFallbackInput(
-            Outlook.MailItem mi, string folderName, bool folderIsMail)
-        {
-            string id = ""; try { id = _ids.Shorten(mi.EntryID); } catch (COMException) { }
-            string subject = ""; try { subject = mi.Subject ?? ""; } catch (COMException) { }
-            string from = ""; try { from = mi.SenderName ?? mi.SenderEmailAddress ?? ""; } catch (COMException) { }
-            string to = ""; try { to = mi.To ?? ""; } catch (COMException) { }
-            DateTimeOffset receivedAt = DateTimeOffset.MinValue;
-            try { receivedAt = ToOffset(mi.ReceivedTime); } catch (COMException) { }
-            bool hasAttachments = false;
-            try { hasAttachments = mi.Attachments != null && mi.Attachments.Count > 0; } catch (COMException) { }
-
-            var capturedMi = mi;
-            Func<string> snippetFactory = () =>
-            {
-                try { return SnippetOf(capturedMi.Body); } catch (COMException) { return ""; }
-            };
 
             return new MessageProjectionInput
             {

@@ -855,11 +855,6 @@ namespace JameelCopilot.TaskPane.Chat
                     "jameelcopilot.updateToolCallCard(" +
                     JsString(callId) + ", " + (ok ? "true" : "false") + ", " +
                     JsString(summary) + ", " + JsString(resultJson) + ");");
-                if (IsWriteTool(callId) && ok)
-                {
-                    _ = _owner.RunScript(
-                        "jameelcopilot.appendAuditRow(" + JsString("Wrote: " + summary) + ");");
-                }
             }
             public override void OnError(string message)
             {
@@ -873,18 +868,6 @@ namespace JameelCopilot.TaskPane.Chat
             public override void OnRoundBoundary()
             {
                 TraceLog.Write("Sink.OnRoundBoundary", "WebViewSink");
-            }
-
-            // The C# side doesn't currently track which callIds correspond
-            // to write tools - the model decides at runtime. For now we
-            // detect write-tool intent by name prefix as a best effort.
-            private static bool IsWriteTool(string callId)
-            {
-                // CallId doesn't carry the tool name; this method is a stub
-                // until we plumb the name through. Returning false keeps the
-                // audit row off until the explicit plumbing is in place
-                // (avoids false-positive audit rows for read tools).
-                return false;
             }
         }
     }

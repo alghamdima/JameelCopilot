@@ -1,0 +1,168 @@
+# Jameel Copilot structure refactor
+
+Goal: stop the two pane controllers and `LiveOutlookSurface` from growing into
+one tangle, without changing what any user sees or what any request sends.
+
+Diagnosis (2026-11-19): the layering is sound (pure parts tested alone, five
+surface interfaces, the `*Bridge` pattern). The debt sits in three files:
+`LiveOutlookSurface.cs` (2988 lines), `InboxCopilotController.cs` (1475) and
+`ChatController.cs` (891), which share about 430 lines of near-copies
+(`OpenMeeting` 99 %, `OpenMessage` 100 %, `RunLearnStyleAsync` 97 %,
+`RunScript` 83 %).
+
+Every phase: behaviour unchanged, one commit on branch `refactor/structure`
+(no push), `.\tools\Build.ps1 -CertThumbprint <thumb> -Test` green, then
+`/code-review high` on that commit before the next phase starts.
+
+Baseline (2026-11-19, `main` at 893b996): add-in builds with 0 warnings;
+1256 tests passed, 0 failed, 0 skipped.
+
+## Phases
+
+### Phase 1: Dead code (Size: XS)
+Verified when: build and all tests green; `LoadFromFile`, `BuildFallbackInput`
+and `IsWriteTool` are gone.
+- Delete `PrintTemplateRenderer.LoadFromFile` and `LiveOutlookSurface.BuildFallbackInput`
+  (no caller in the add-in or the tests).
+- Delete `ChatController.WebViewSink.IsWriteTool` (a stub that always returns
+  false) and the "Wrote: ..." branch it guards: that line never appears today.
+- Delete bare "Phase 3a" labels. Comments that pair a phase label with a
+  real why (about 14, e.g. "CRITICAL perf path. The Phase 3b version...")
+  stay as they are: rewording them is churn for little gain.
+- Files: `Services/Export/PrintTemplateRenderer.cs`, `Services/Tools/LiveOutlookSurface.cs`,
+  `TaskPane/Chat/ChatController.cs`, others the grep finds.
+- Blocked by: none.
+
+### Phase 2: One place for the meeting and email windows (Size: M)
+Verified when: build and all tests green; neither controller holds
+`_meetings` as a dictionary, `OpenMeeting` or `OpenMessage`.
+
+#### Step 2.1: Room choice as a pure method (Size: S)
+- `MeetingProposal.WithRoomFor(int slot, int roomIndex)` returns the proposal
+  `OpenMeeting` builds today (room busy at that slot -> first slot-free room,
+  else "Microsoft Teams Meeting").
+- Characterization tests in `CalendarToolsTests`: no room index; room free;
+  room busy with a free alternative; room busy with none.
+- Files: `Services/Tools/CalendarTools.cs`, `Tests/Services/Tools/CalendarToolsTests.cs`.
+- Blocked by: Phase 1.
+
+#### Step 2.2: `MeetingsBridge` (Size: M)
+- New `TaskPane/Chat/MeetingsBridge.cs`, shaped like `RulesBridge`:
+  `Offered(callId, toolName, ok, resultJson)` keeps proposals from
+  `jc_propose_meeting`; `Handle(type, payload)` takes `meeting_open` and
+  `open_message`. Same audit-row texts, same trace lines.
+- Both controllers: drop `_meetings`, `OpenMeeting`, `OpenMessage` and the two
+  `case`s; call `_meetings.Handle(...)` next to `_rules.Handle(...)` and
+  `_meetings.Offered(...)` next to `_rules.Offered(...)`.
+- Guards move with the code and keep their meaning: `CalendarToolsTests`
+  (`_meetings.TryGetValue(callId, out var proposal)`, `MeetingProposal.FromResult(resultJson)`)
+  and `OnePaneTests` (`_surface.OpenMessage(id)`, `case "open_message":`) read
+  `MeetingsBridge.cs`, and also assert that each controller calls the bridge.
+- Bridge tests: an unknown call id opens nothing; a page cannot name a proposal
+  the host did not keep.
+- Files: the two controllers, `MeetingsBridge.cs`, `JameelCopilot.csproj`,
+  `CalendarToolsTests.cs`, `OnePaneTests.cs`, a new `MeetingsBridgeTests.cs`.
+- Blocked by: 2.1.
+
+### Phase 3: `StyleBridge` for "learn my style" (Size: S)
+Verified when: build and all tests green; `RunLearnStyleAsync` exists once.
+- New `TaskPane/Chat/StyleBridge.cs`: `Handle("learn_style")`, with the
+  surface, chat service, tool host, temperature and a `busy` function (as
+  `ChatsBridge` takes one). Texts unchanged.
+- Files: the two controllers, `StyleBridge.cs`, `JameelCopilot.csproj`, a test.
+- Blocked by: Phase 2.
+
+### Phase 4: One `RunScript` (Size: S)
+Verified when: build, all tests and `WebView2LockDownTests` green.
+- One implementation of "run this script on the WebView2, on the UI thread"
+  (marshal first, then touch the control); both controllers call it.
+- Files: the two controllers, a new `TaskPane/Chat/WebViewScripts.cs`, `JameelCopilot.csproj`.
+- Blocked by: Phase 3.
+
+### Phase 5: Chip texts defined once (Size: XS)
+Verified when: build and all tests green; no chip prompt literal appears in
+`InboxCopilotController.cs`.
+- `QuickActionChip` exposes the prompt texts as constants; the controller's
+  `StartsWith(...)` checks and the attachment chip use them.
+- Files: `QuickActionChip.cs`, `InboxCopilotController.cs`.
+- Blocked by: Phase 1.
+
+### Phase 6: `LiveOutlookSurface` in partial files by concern (Size: M, mechanical)
+Verified when: build and all tests green; the main file is under ~900 lines;
+the guards read every part.
+- Moves only, no edits to method bodies. `LiveOutlookSurface.cs` keeps the
+  fields, constructor, compose state, the guarded run
+  `OpenMessage ... OpenMeetingRequest -> GetOwner -> OpenReplyWithText -> ListFolders`,
+  the four writes, `CreateRule -> Run<T>`, and the small shared helpers.
+- `LiveOutlookSurface.Search.cs`: search, count, aggregate, restrict filter,
+  folder walking.
+- `LiveOutlookSurface.Read.cs`: read message(s), message detail, attachments,
+  current selection, recent threads.
+- `LiveOutlookSurface.Export.cs`: Excel, PDF, print template, file helpers.
+- `LiveOutlookSurface.People.cs`: resolve people, rooms, org context, their caches.
+- `LiveOutlookSurface.Calendar.cs`: free/busy cache, Teams link scheduling.
+- Guard: `OnePaneTests` "no `.Send(` in the surface" reads all
+  `LiveOutlookSurface*.cs`, not only the main file.
+- Files: the six files, `JameelCopilot.csproj`, `OnePaneTests.cs`, `CLAUDE.md`.
+- Blocked by: Phase 1.
+
+### Phase 7: Docs (Size: XS)
+- `CLAUDE.md` Architecture and Key Patterns name the new bridges and the
+  surface's parts; README only if it names moved files.
+- Blocked by: Phases 2-6.
+
+## Decision log
+| Decision | Chosen option | Why |
+| --- | --- | --- |
+| Split `LiveOutlookSurface` | `partial` files (see ADR below) | No API change, no constructor change, moves only |
+| Shared controller code | `*Bridge` classes like `RulesBridge` | The pattern the repo already uses and tests |
+| `WebViewSink`, `InitializeAsync`, `ShowFallback` | Left per pane | 70-80 % alike but differ on purpose; a base class would need hooks for each difference |
+| Tidy, Todos, Day cards | Left in the Inbox controller | Tied to turn state; a bridge would need a wide set of delegates |
+| `chat.js` | Not split now | No JS test runner; splitting touches `index.html`, the csproj and the lock-down tests |
+| "Wrote: ..." audit row | Delete the dead stub | `IsWriteTool` always returns false; neither pane shows it (owner, 2026-11-19) |
+| Guards that read the controllers | Move to the bridge file, plus "each controller calls the bridge" | Same guarantee, new place (owner, 2026-11-19) |
+| Review | `/code-review high` per phase commit | Owner, 2026-11-19 |
+| Phase 4 `Debug.WriteLine` | Dropped; the `TraceLog` line stays | Invisible to users; the trace log is the record |
+
+### ADR-1: How to split `LiveOutlookSurface`
+Status: Proposed. Date: 2026-11-19.
+
+Context: one class of 2988 lines implements five interfaces over Outlook COM.
+Source guards cut it by method names and check the whole file for `.Send(`.
+
+Options:
+- A, `partial` class in six files. Complexity low; no caller changes; guards
+  keep working once the whole-file check reads every part. Con: still one
+  class with shared fields.
+- B, separate classes per interface (search, people, export...) sharing the
+  marshaller and id resolver. Real separation. Con: changes construction in
+  `ThisAddIn`, `AITaskPane` and `InboxCopilotPane`, shared private helpers
+  must become a shared type, larger diff, more risk.
+
+Decision: A now (owner, 2026-11-19). B stays open if one part keeps growing.
+
+## Not yet specified
+- Nothing open.
+
+## Follow-ups (outside this refactor)
+- "Wrote: ..." audit row: the stub's reason (no tool name) was stale; the
+  sink keeps names in `_names`, so `Config.AllWriteTools.Contains(name)` would
+  turn it on in both panes. A behaviour change: owner's call, own commit and test.
+
+## Always / Never
+- Always: behaviour unchanged; one phase per commit; guards keep their
+  meaning when they move; `CLAUDE.md` rules (COM through the marshaller,
+  no address literal, no mail content in the trace log).
+- Never: new features, prompt text changes, UI changes, new dependencies,
+  changes to the installer, `chat.js` splitting, the Teams UI Automation code's behaviour.
+
+## Progress
+| Phase | Status |
+| --- | --- |
+| 1 Dead code | done: net 59 lines removed; 1256 tests green, 0 warnings |
+| 2 MeetingsBridge | pending |
+| 3 StyleBridge | pending |
+| 4 One RunScript | pending |
+| 5 Chip texts | pending |
+| 6 Surface partials | pending |
+| 7 Docs | pending |
