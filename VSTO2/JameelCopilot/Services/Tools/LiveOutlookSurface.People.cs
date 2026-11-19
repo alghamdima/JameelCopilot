@@ -397,7 +397,8 @@ namespace JameelCopilot.Services.Tools
                 }
             }
 
-            var baseDay = requestedDate.Date < DateTime.Today ? DateTime.Today : DateTime.Today;
+            // The grid starts today; for a past date MeetingTimes.IsFree answers "unknown".
+            var baseDay = DateTime.Today;
             if ((requestedDate.Date - baseDay).TotalDays > 25) baseDay = requestedDate.Date;
             var fetched = Run(() =>
             {
