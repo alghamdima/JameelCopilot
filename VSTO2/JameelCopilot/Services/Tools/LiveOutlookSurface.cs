@@ -219,9 +219,9 @@ namespace JameelCopilot.Services.Tools
                     if (room != null && room.Resolved) meeting.Location = room.Name;
                 }
                 catch (COMException) { /* Outlook shows what it could not resolve */ }
-                if (wantsTeams) TrySetOnlineMeetingProvider(meeting);
+                var providerSet = wantsTeams && TrySetOnlineMeetingProvider(meeting);
                 meeting.Display(false);
-                if (wantsTeams) ScheduleTeamsLinkGeneration(meeting);
+                if (wantsTeams) ScheduleTeamsLinkGeneration(meeting, providerSet);
                 return true;
             });
 

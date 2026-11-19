@@ -78,6 +78,12 @@ The findings are listed under "Follow-ups" in
 | 6 Learn my style | done: its own cancellation (Dispose), one at a time, not during a chat turn (holding the turn broke Chats and the Inbox context; reverted) |
 | 7 Inbox chips by id | done |
 | 8 EmailSummary | done |
+| 9 Reply draft keeps the thread | done (HTML step tested; Outlook by hand) |
+| 10 Teams link | done (decision tested; Outlook by hand) |
+| 11 Org lookup retry | done (Outlook only) |
+| 12 IT as a word | done |
+| 13 Moved occurrences | done (Outlook by hand) |
+| 14 Room grid line | done (no behaviour change) |
 
 ## Found while fixing (not yet done)
 - Done for the four write tools (`WriteToolAudit.ParseArgs`): `JObject.Parse`

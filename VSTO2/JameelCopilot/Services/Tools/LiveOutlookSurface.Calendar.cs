@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Outlook = Microsoft.Office.Interop.Outlook;
 
 namespace JameelCopilot.Services.Tools
@@ -136,7 +137,8 @@ namespace JameelCopilot.Services.Tools
             return grid;
         }
 
-        private static void TrySetOnlineMeetingProvider(Outlook.AppointmentItem meeting)
+        // True when Outlook took the Teams provider; it then adds the join link itself.
+        private static bool TrySetOnlineMeetingProvider(Outlook.AppointmentItem meeting)
         {
             try
             {
@@ -147,37 +149,58 @@ namespace JameelCopilot.Services.Tools
                     null,
                     meeting,
                     new object[] { 5 });
+                return true;
             }
-            catch { /* Older Outlook builds ignore this property; UIAutomation fallback handles it below. */ }
+            catch { return false; /* Older Outlook builds have no such property; the Teams button does it. */ }
         }
 
-        private void ScheduleTeamsLinkGeneration(Outlook.AppointmentItem meeting)
+        internal enum TeamsStep { Wait, Click, Stop }
+
+        internal const int TeamsTickMs = 500;
+        internal const int TeamsMaxTicks = 16;            // 8 seconds, then the user adds Teams by hand if it is missing
+        internal const int TeamsProviderWaitTicks = 6;    // 3 seconds for Outlook's own link before a press
+        private const int TeamsMaxTries = 2;
+
+        /// <summary>
+        /// What the Teams-link timer does on a tick. Pressing the Teams button while Outlook adds the
+        /// link itself takes the link off again, so a press waits when Outlook took the provider, and
+        /// a press that ran is waited for, never repeated.
+        /// </summary>
+        internal static TeamsStep NextTeamsStep(int tick, bool hasLink, bool providerSet, int tries, bool clickRunning, bool clicked)
         {
-            var timer = new System.Windows.Forms.Timer { Interval = 480 };
-            int attempts = 0;
+            if (hasLink || tick >= TeamsMaxTicks) return TeamsStep.Stop;
+            if (clickRunning || clicked) return TeamsStep.Wait;
+            if (tries >= TeamsMaxTries) return TeamsStep.Stop;
+            if (providerSet && tick < TeamsProviderWaitTicks) return TeamsStep.Wait;
+            return TeamsStep.Click;
+        }
+
+        private void ScheduleTeamsLinkGeneration(Outlook.AppointmentItem meeting, bool providerSet)
+        {
+            var timer = new System.Windows.Forms.Timer { Interval = TeamsTickMs };
+            var tick = 0;
+            var tries = 0;
+            System.Threading.Tasks.Task<bool> click = null;
             timer.Tick += (s, e) =>
             {
-                attempts++;
+                tick++;
+                var step = TeamsStep.Stop;
                 try
                 {
-                    var body = meeting.Body ?? "";
-                    if (body.IndexOf("teams.microsoft.com", StringComparison.OrdinalIgnoreCase) >= 0)
+                    var hasLink = (meeting.Body ?? "").IndexOf("teams.microsoft.com", StringComparison.OrdinalIgnoreCase) >= 0;
+                    var running = click != null && !click.IsCompleted;
+                    var clicked = click != null && click.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && click.Result;
+                    step = NextTeamsStep(tick, hasLink, providerSet, tries, running, clicked);
+                    if (step == TeamsStep.Click)
                     {
-                        timer.Stop();
-                        timer.Dispose();
-                        return;
-                    }
-                    Outlook.Inspector insp = null;
-                    try { insp = meeting.GetInspector; } catch { }
-                    if (insp != null && TryInvokeTeamsRibbonButton(insp.Caption))
-                    {
-                        timer.Stop();
-                        timer.Dispose();
-                        return;
+                        string caption = null;
+                        try { caption = meeting.GetInspector?.Caption; } catch (COMException) { }
+                        tries++;
+                        click = TryInvokeTeamsRibbonButtonAsync(caption);
                     }
                 }
-                catch { }
-                if (attempts >= 3)
+                catch (Exception) { step = TeamsStep.Stop; }   // the meeting window was closed
+                if (step == TeamsStep.Stop)
                 {
                     timer.Stop();
                     timer.Dispose();
@@ -186,16 +209,17 @@ namespace JameelCopilot.Services.Tools
             timer.Start();
         }
 
-        private static bool TryInvokeTeamsRibbonButton(string captionHint)
+        // Presses the Teams button of this meeting's own window, found by its caption, off the UI thread
+        // (UI Automation on Outlook's own windows would block it). Answers whether a button was pressed.
+        private static Task<bool> TryInvokeTeamsRibbonButtonAsync(string caption)
         {
-            var cap = captionHint ?? "";
-            var invoked = false;
-            System.Threading.Tasks.Task.Run(() =>
+            if (string.IsNullOrEmpty(caption)) return Task.FromResult(false);
+            return Task.Run(() =>
             {
                 try
                 {
                     var root = System.Windows.Automation.AutomationElement.RootElement;
-                    if (root == null) return;
+                    if (root == null) return false;
                     var windows = root.FindAll(
                         System.Windows.Automation.TreeScope.Children,
                         new System.Windows.Automation.PropertyCondition(
@@ -209,10 +233,7 @@ namespace JameelCopilot.Services.Tools
                         if (pid != currentPid) continue;
                         string winName = "";
                         try { winName = win.Current.Name ?? ""; } catch { }
-                        if (!string.IsNullOrEmpty(cap) && winName.IndexOf(cap, StringComparison.OrdinalIgnoreCase) < 0
-                            && winName.IndexOf("Meeting", StringComparison.OrdinalIgnoreCase) < 0
-                            && winName.IndexOf("\u0627\u062C\u062A\u0645\u0627\u0639", StringComparison.Ordinal) < 0)
-                            continue;
+                        if (winName.IndexOf(caption, StringComparison.OrdinalIgnoreCase) < 0) continue;   // only this meeting's window
 
                         var btns = win.FindAll(
                             System.Windows.Automation.TreeScope.Descendants,
@@ -238,15 +259,14 @@ namespace JameelCopilot.Services.Tools
                                 && pat is System.Windows.Automation.InvokePattern inv)
                             {
                                 inv.Invoke();
-                                invoked = true;
-                                return;
+                                return true;
                             }
                         }
                     }
                 }
                 catch { }
+                return false;
             });
-            return invoked || true; // scheduled once off-thread so UI never stalls
         }
     }
 }
