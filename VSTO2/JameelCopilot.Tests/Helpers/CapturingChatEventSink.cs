@@ -17,6 +17,7 @@ namespace JameelCopilot.Tests.Helpers
         public List<string> AssistantMessageFinalTexts { get; } = new List<string>();
         public List<string> Errors { get; } = new List<string>();
         public int RoundBoundaries { get; private set; }
+        public List<string> MailboxChanges { get; } = new List<string>();
 
         public override void OnTokenDelta(string delta) => StreamedText.Append(delta);
         public override void OnToolCallStart(string callId, string name, string argsJson)
@@ -27,5 +28,6 @@ namespace JameelCopilot.Tests.Helpers
             => AssistantMessageFinalTexts.Add(text);
         public override void OnError(string message) => Errors.Add(message);
         public override void OnRoundBoundary() => RoundBoundaries++;
+        public override void OnMailboxChanged(string line) => MailboxChanges.Add(line);
     }
 }

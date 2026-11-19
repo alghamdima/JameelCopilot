@@ -117,7 +117,8 @@ Inside the add-in:
   says. The pages that show it carry a Content-Security-Policy, cannot navigate
   or open windows, and may load only the add-in's own files; links are shown as
   text, not anchors. Web messages are accepted only from the add-in's own page.
-- **Limited actions.** No send, delete or move; write tools off by default;
+- **Limited actions.** No send, delete or move; write tools off by default,
+  and each change one makes is named in the chat ("Wrote: ...");
   "Open" works only on `.xlsx` and `.pdf` files in the Reports folder.
 - **Logs** hold timings, tool names and error codes, never mail content,
   prompts or the key.

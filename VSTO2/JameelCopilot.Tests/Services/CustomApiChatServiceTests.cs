@@ -294,6 +294,24 @@ namespace JameelCopilot.Tests.Services
             Assert.Equal(ok, Assert.Single(_sink.ToolResults).Ok);
         }
 
+        // The line is made from the call's whole arguments, which exist only once the stream ends.
+        [Theory]
+        [InlineData("outlook_flag_message", "{\"message_id\":\"m1\",\"flag\":\"none\"}", "{\"ok\":true}", "Wrote: cleared an email's flag.")]
+        [InlineData("outlook_mark_as_read", "{\"message_id\":\"m1\",\"read\":false}", "{\"ok\":true}", "Wrote: marked an email as unread.")]
+        [InlineData("outlook_set_category", "{\"message_id\":\"m1\",\"category\":\"Finance\"}", "{\"ok\":true}", "Wrote: set the category \"Finance\" on an email.")]
+        [InlineData("outlook_flag_message", "{\"message_id\":\"m1\",\"flag\":\"none\"}", "{\"error\":{\"code\":\"not_changed\",\"message\":\"x\"}}", null)]
+        [InlineData("outlook_search_messages", "{\"query\":\"x\"}", "{\"total_matches\":0}", null)]
+        public async Task AWriteThatSucceeded_IsReported_WithWhatItChanged(string tool, string args, string output, string line)
+        {
+            _http.QueueSse(HttpStatusCode.OK, Sse(ToolCall(0, "c1", tool, args)));
+            _http.QueueSse(HttpStatusCode.OK, Sse(Text("Done.")));
+            _tools.Queue(tool, output);
+
+            await Ask();
+
+            Assert.Equal(line == null ? new string[0] : new[] { line }, _sink.MailboxChanges);
+        }
+
         [Fact]
         public async Task ToolFailure_IsReportedToTheModel_AndTheTurnGoesOn()
         {

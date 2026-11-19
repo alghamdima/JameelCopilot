@@ -18,10 +18,19 @@ namespace JameelCopilot.Tests.Services.Tools
         [InlineData("outlook_flag_message", "{\"message_id\":\"m1\",\"flag\":\"complete\"}", "Wrote: marked an email's flag complete.")]
         [InlineData("outlook_flag_message", "{\"message_id\":\"m1\",\"flag\":\"none\"}", "Wrote: cleared an email's flag.")]
         [InlineData("outlook_set_category", "{\"message_id\":\"m1\",\"category\":\"Finance\\nQ4\"}", "Wrote: set the category \"Finance Q4\" on an email.")]
+        [InlineData("outlook_set_category", "{\"message_id\":\"m1\",\"category\":2026}", "Wrote: set the category \"2026\" on an email.")]
         [InlineData("outlook_create_draft", "{\"subject\":\"Hi\",\"body_plaintext\":\"x\"}", "Wrote: saved a draft in Drafts.")]
         public void EachWriteTool_HasItsLine(string tool, string args, string line)
         {
             Assert.Equal(line, WriteToolAudit.Line(tool, args));
+        }
+
+        // A write tool an administrator can enable without a line would change the mailbox in silence.
+        [Fact]
+        public void EveryWriteTool_TheSettingsKnow_HasALine()
+        {
+            foreach (var tool in JameelCopilot.Services.MachineSettings.AllWriteTools)
+                Assert.NotNull(WriteToolAudit.Line(tool, "{}"));
         }
 
         [Theory]
@@ -42,17 +51,16 @@ namespace JameelCopilot.Tests.Services.Tools
             Assert.Equal("Wrote: flagged an email for follow-up.", WriteToolAudit.Line("outlook_flag_message", args));
         }
 
-        // Both panes show the line, and only after the call succeeded.
+        // The service says when the mailbox changed (CustomApiChatServiceTests); both panes show the line.
         [Theory]
         [InlineData("Chat", "ChatController.cs")]
         [InlineData("InboxCopilot", "InboxCopilotController.cs")]
-        public void BothPanes_ShowTheLine_AfterASuccessfulWrite(string folder, string file)
+        public void BothPanes_ShowTheLine(string folder, string file)
         {
             var source = File.ReadAllText(RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", folder, file));
+            var handler = source.Substring(source.IndexOf("public override void OnMailboxChanged(string line)", System.StringComparison.Ordinal));
 
-            Assert.Contains("_audit[callId ?? \"\"] = WriteToolAudit.Line(name, argsJson);", source);
-            Assert.Contains("if (ok && _audit.TryGetValue(callId ?? \"\", out var line) && line != null)", source);
-            Assert.Contains("\"jameelcopilot.appendAuditRow(\" + JsString(line) + \");\"", source);
+            Assert.Contains("_owner.RunScript(\"jameelcopilot.appendAuditRow(\" + JsString(line) + \");\")", handler.Substring(0, 200));
         }
     }
 }

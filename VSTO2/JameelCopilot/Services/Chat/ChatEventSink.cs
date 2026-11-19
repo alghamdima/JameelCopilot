@@ -15,5 +15,8 @@ namespace JameelCopilot.Services.Chat
         public virtual void OnAssistantMessageComplete(string text) { }
         public virtual void OnError(string message) { }
         public virtual void OnRoundBoundary() { }
+
+        /// <summary>A write tool changed the mailbox; the line says what (<see cref="Tools.WriteToolAudit"/>).</summary>
+        public virtual void OnMailboxChanged(string line) { }
     }
 }

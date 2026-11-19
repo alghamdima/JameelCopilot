@@ -63,6 +63,9 @@ Optional:
                    outlook_mark_as_read    mark a message read or unread
                    outlook_flag_message    set or clear a follow-up flag
                    outlook_set_category    set a message's category
+                 After each change the assistant makes, the chat shows one
+                 line saying what it changed ("Wrote: flagged an email for
+                 follow-up.").
   REASONING_EFFORT
                  Passed to the model as "reasoning_effort" (for example low).
                  Leave it out unless your model uses it.

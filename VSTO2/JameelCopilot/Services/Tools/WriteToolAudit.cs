@@ -1,3 +1,4 @@
+using System;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -32,7 +33,11 @@ namespace JameelCopilot.Services.Tools
                         default: return "Wrote: flagged an email for follow-up.";
                     }
                 case "outlook_set_category":
-                    return "Wrote: set the category \"" + StructuredAnswers.Field(args, "category", 60) + "\" on an email.";
+                    // Read as the tool reads it, so a number is shown as the category it became.
+                    string category = null;
+                    try { category = (string)args["category"]; }
+                    catch (ArgumentException) { }
+                    return "Wrote: set the category \"" + StructuredAnswers.OneLine(category) + "\" on an email.";
                 case "outlook_create_draft":
                     return "Wrote: saved a draft in Drafts.";
                 default:

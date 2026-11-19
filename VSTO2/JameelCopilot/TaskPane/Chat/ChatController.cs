@@ -676,7 +676,6 @@ namespace JameelCopilot.TaskPane.Chat
         private sealed class WebViewSink : ChatEventSink
         {
             private readonly Dictionary<string, string> _names = new Dictionary<string, string>(StringComparer.Ordinal);
-            private readonly Dictionary<string, string> _audit = new Dictionary<string, string>(StringComparer.Ordinal);
             private readonly ChatController _owner;
             private readonly string _assistantId;
             public WebViewSink(ChatController owner, string assistantId)
@@ -694,7 +693,6 @@ namespace JameelCopilot.TaskPane.Chat
             public override void OnToolCallStart(string callId, string name, string argsJson)
             {
                 _names[callId ?? ""] = name;
-                _audit[callId ?? ""] = WriteToolAudit.Line(name, argsJson);
                 TraceLog.Write("Sink.OnToolCallStart " + name + " id=" + callId, "WebViewSink");
                 _ = _owner.RunScript(
                     "jameelcopilot.appendToolCallCard(" +
@@ -710,10 +708,10 @@ namespace JameelCopilot.TaskPane.Chat
                     "jameelcopilot.updateToolCallCard(" +
                     JsString(callId) + ", " + (ok ? "true" : "false") + ", " +
                     JsString(summary) + ", " + JsString(resultJson) + ");");
-                if (ok && _audit.TryGetValue(callId ?? "", out var line) && line != null)
-                {
-                    _ = _owner.RunScript("jameelcopilot.appendAuditRow(" + JsString(line) + ");");
-                }
+            }
+            public override void OnMailboxChanged(string line)
+            {
+                _ = _owner.RunScript("jameelcopilot.appendAuditRow(" + JsString(line) + ");");
             }
             public override void OnError(string message)
             {

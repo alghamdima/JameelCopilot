@@ -441,6 +441,8 @@ namespace JameelCopilot.Services
             }
 
             sink.OnToolCallResult(callId, ok, Summarize(outputJson), outputJson);
+            var changed = ok ? WriteToolAudit.Line(name, args) : null;   // the arguments are whole only here, not while streaming
+            if (changed != null) sink.OnMailboxChanged(changed);
             return new JObject(
                 new JProperty("type", "function_call_output"),
                 new JProperty("call_id", callId),
