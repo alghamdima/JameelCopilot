@@ -69,6 +69,8 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
     tools: 20 over Outlook COM (mail, calendar, address book; four of them
     writes an administrator enables) and three that only propose
     (`jc_remember`, `jc_propose_meeting`, `jc_propose_rule`);
+    `Services/Tools/ToolArgs.cs` reads every call's arguments;
+    `Services/Tools/WriteToolAudit.cs` is the chat's line after a write;
     `Services/Export/` — ClosedXML Excel, WebView2 PDF.
   - `SettingsForm.cs` — the read-only About dialog.
   - `WebUI/` — `chat.js`, `markdown.js`, styles and the print template.
@@ -167,6 +169,18 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
   in the chat is Jameel Copilot's own English (`ChipLine`); it is marked so that
   `StructuredAnswers.ReplyLanguage` does not take it for the language the
   user writes in.
+- Inbox chips are known by id, never by their text: a chip the pane runs as
+  a chat turn (Summarize, Translate, Prepare for my next meeting, Summarize
+  attachment) is a `chip_action` whose prompt and shown line live in
+  `QuickActionChip.TryGetPromptChip`. A typed message is always the user's,
+  even when it begins like a chip. Its turn is saved as the shown line,
+  marked; so is the request a pane makes when the model used all its tool
+  rounds (`StructuredAnswers.SynthesisRequest`), and not at all when that
+  request got no answer.
+- Instructions for a one-shot answer live in a `Services` class with an
+  `Instructions(language)` method and a test (`DraftCoaching`, `InboxTidy`,
+  `DayBrief`, `EmailSummary`), never inline in a controller. Header text a
+  sender wrote goes into the data on one line.
 - An Outlook task ("Add to tasks") and an Outlook rule ("Create rule") are
   made on the user's click, once, from what the host kept (`_todos`,
   `RulesBridge`), never from what the page sends. A rule only moves mail to
@@ -204,7 +218,24 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
 - Text goes into an email only through `ComposeDocument` (the Word editor, on
   the UI thread): above everything, or in place of the user's own text. Never
   assign `MailItem.Body` on an open email: it rebuilds the email as plain
-  text and the signature and thread lose their formatting.
+  text and the signature and thread lose their formatting. A reply the model
+  saves to Drafts (no window, no editor) gets its text through
+  `ComposeDocument.InsertAtTopOfHtml`, above the quoted message; a rich-text
+  reply is made HTML first.
+- Every tool call's arguments are read with `ToolArgs.Parse` (the
+  dispatcher and each tool): never `JObject.Parse`, which turns an ISO-looking
+  string into a DateTime (a category written as "11/19/2026 10:00:00", a
+  "+03:00" search read three hours late). Excel types a date cell from the
+  string (`ExcelCellCoercer`).
+- A tool call fails when its output has a top-level `error` property
+  (`CustomApiChatService.IsToolError`), not when the text "error" appears.
+- The three write methods (`MarkAsRead`, `FlagMessage`, `SetCategory`) answer
+  whether the email changed; the tools answer `not_changed` when it did not.
+  After a successful write the service raises `ChatEventSink.OnMailboxChanged`
+  with `WriteToolAudit.Line`, and both panes show it ("Wrote: ..."). Every
+  write tool in `MachineSettings.AllWriteTools` needs a line (a test holds it).
+- A bridge keeps what a tool proposed (`Offered`, from the service's thread)
+  under a lock: the page's click reads it from another thread.
 - A tool round goes into the history as its calls, then their results.
   `ChatCompletionsWire.ToMessages` sends each round as its own assistant
   message and pairs results with calls inside the round.
@@ -229,7 +260,11 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
   `UseVisualStyleBackColor = false`; Windows Server 2025 renders them blank
   otherwise.
 - The trace log takes names, sizes, codes and timings. Never mail content,
-  prompts, tool arguments, tool results, response bodies or the key.
+  prompts, tool arguments, tool results, response bodies or the key. An
+  exception is logged as `TraceLog.Code(ex)` (type and HRESULT), never
+  `ex.Message`: Outlook's text can quote a search condition or an address. A
+  search filter or an address is logged by its length. `LogContentTests`
+  holds both over `Services/Tools` and `TaskPane`.
 - Test seams are `internal` (e.g. `Config.Apply`, `SettingsForm.DescribeSettings`),
   visible to the tests through `InternalsVisibleTo`.
 
@@ -285,7 +320,13 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
 - Guards that must stay green: `EgressGuardTests` (no address literal in the
   add-in), `NameGuardTests` (no old product name shown), `ProjectReferenceTests`,
   `PackageSourceTests`.
-- For a behaviour change, check that the new test fails without the fix.
+- For a behaviour change, check that the new test fails without the fix
+  (put the old line back and run it: a race or a stress test that passes
+  both ways proves nothing, and is replaced by a guard).
+- Outlook-only behaviour (COM, UI Automation) has no test here: pull its
+  decision out as a pure function and test that (`NextTeamsStep`,
+  `CanSkipFolder`, `InsertAtTopOfHtml`), and add a line to the acceptance
+  checklist in `Deploy/README.txt` for the rest.
 
 ## Release Process
 1. `.\Installer\Build-Msi.ps1 -Version X.Y.Z -CertThumbprint <company certificate>`.
