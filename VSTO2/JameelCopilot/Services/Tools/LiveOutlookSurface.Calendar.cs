@@ -42,16 +42,30 @@ namespace JameelCopilot.Services.Tools
                     Outlook.RecurrencePattern pattern;
                     try { pattern = master.GetRecurrencePattern(); }
                     catch (COMException) { continue; }
-                    if (pattern.PatternEndDate.Date < from.Date || pattern.PatternStartDate.Date > to.Date) continue;
-                    for (var day = from.Date; day <= to.Date; day = day.AddDays(1))
+                    if (pattern.PatternEndDate.Date < from.Date.AddDays(-1) || pattern.PatternStartDate.Date > to.Date) continue;
+                    var seen = new HashSet<DateTime>();
+                    // From the day before: an occurrence that starts the evening before can run into the period.
+                    for (var day = from.Date.AddDays(-1); day <= to.Date; day = day.AddDays(1))
                     {
                         try
                         {
                             var occurrence = pattern.GetOccurrence(day + master.Start.TimeOfDay);
-                            if (occurrence != null && occurrence.Start < to && occurrence.End > from) found.Add(ToEvent(occurrence));
+                            if (occurrence != null && occurrence.Start < to && occurrence.End > from && seen.Add(occurrence.Start)) found.Add(ToEvent(occurrence));
                         }
                         catch (COMException) { /* no occurrence that day */ }
                     }
+                    // An occurrence moved to another time or day is one of the pattern's exceptions; the
+                    // pattern's own day and time do not find it.
+                    try
+                    {
+                        foreach (Outlook.Exception exception in pattern.Exceptions)
+                        {
+                            if (exception.Deleted) continue;
+                            var moved = exception.AppointmentItem;
+                            if (moved != null && moved.Start < to && moved.End > from && seen.Add(moved.Start)) found.Add(ToEvent(moved));
+                        }
+                    }
+                    catch (COMException) { }
                     if (found.Count >= 200) break;
                 }
 

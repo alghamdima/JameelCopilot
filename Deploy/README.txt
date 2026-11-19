@@ -453,7 +453,8 @@ rollout. Each line should be true.
       Shorten: the card says "selected text" and Replace selection changes
       only that sentence.
   [ ] Today's agenda lists today's meetings with the right times (check one
-      repeating meeting). Schedule a meeting on an email shows times; a
+      repeating meeting, and one occurrence of a repeating meeting moved to
+      another time today: it shows once, at its new time). Schedule a meeting on an email shows times; a
       time opens Outlook's meeting window, filled in, and nothing is sent.
   [ ] Ask "Set up a meeting with <two colleagues' first names> tomorrow":
       the card shows their addresses, and the meeting window opens with the
