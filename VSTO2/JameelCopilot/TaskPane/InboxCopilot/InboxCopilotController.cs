@@ -382,99 +382,18 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             try
             {
                 var initialSnapshot = _store.Snapshot();
+                var ct = _activeCts.Token;
                 MessageDetail fastMsg = (isTranslateChip || isSummarizeChip || isAttachmentChip)
-                    ? await Task.Run(() => _surface?.GetCurrentSelection(includeFullBodies: true, maxItems: 1)?.Messages?.FirstOrDefault(), _activeCts.Token)
+                    ? await Task.Run(() => _surface?.GetCurrentSelection(includeFullBodies: true, maxItems: 1)?.Messages?.FirstOrDefault(), ct)
                     : null;
 
-                TurnResult result;
                 var sink = new WebViewSink(this, assistantId);
-                if (isTranslateChip && fastMsg != null && !string.IsNullOrWhiteSpace(fastMsg.BodyPlaintext))
-                {
-                    var ownOnly = ComposeBody.FromPlainText(fastMsg.BodyPlaintext).Own;
-                    var bodyText = (!string.IsNullOrWhiteSpace(ownOnly) ? ownOnly : ComposeBody.StripSignatureAndFooter(fastMsg.BodyPlaintext)).Trim();
-                    var letters = bodyText.Count(char.IsLetter);
-                    var arabicLetters = bodyText.Count(c => c >= '\u0600' && c <= '\u06FF');
-                    var intoArabic = letters == 0 || ((double)arabicLetters / letters) < 0.35;
-                    var action = intoArabic ? CustomApiChatService.ActionType.Arabic : CustomApiChatService.ActionType.English;
-                    var ctx = CustomApiChatService.NewActionContext(action);
-                    ctx.Temperature = _prefs.Temperature;
-                    var prompt = "Action: translate into " + action + ". The text below is what the user wrote; work on this text only.\n\n" + bodyText;
-                    result = await _chat.RunTurnAsync(ctx, prompt, _toolHost, sink, _activeCts.Token);
-                    if (result.StopReason != StopReason.Error && !string.IsNullOrEmpty(result.FinalAssistantText))
-                    {
-                        _store.Append(StructuredAnswers.ChipLine("Translate the selected message."));
-                        _store.Append(HistoryMessage("assistant", result.FinalAssistantText));
-                        _chats.Save();
-                    }
-                }
-                else if ((isSummarizeChip || isAttachmentChip) && fastMsg != null)
-                {
-                    var language = StructuredAnswers.ReplyLanguage(initialSnapshot, "the language of the email");
-                    var ctx = new ConversationContext
-                    {
-                        UseTools = false,
-                        SystemInstructions = EmailSummary.Instructions(language, attachments: isAttachmentChip),
-                        Context = EmailSummary.Context(fastMsg),
-                        Temperature = _prefs.Temperature,
-                        Memory = _chats.Memory,
-                    };
-                    result = await _chat.RunTurnAsync(ctx, isAttachmentChip ? "Summarize the attachment(s)." : "Summarize this email.", _toolHost, sink, _activeCts.Token);
-                    if (result.StopReason != StopReason.Error && !string.IsNullOrEmpty(result.FinalAssistantText))
-                    {
-                        _store.Append(StructuredAnswers.ChipLine(isAttachmentChip ? "Summarize the attachment(s)." : "Summarize the selected message."));
-                        _store.Append(HistoryMessage("assistant", result.FinalAssistantText));
-                        _chats.Save();
-                    }
-                }
-                else
-                {
-                    // Off the UI thread so the WebView2 UI never freezes while reading Outlook COM.
-                var contextString = await Task.Run(() => BuildContextForCurrentState(), _activeCts.Token);
-                var ctx = new ConversationContext
-                {
-                    // One pane answers questions and writes reports: both texts, every turn.
-                    SystemInstructions = SystemPromptBuilder.Pane("inbox") + "\n\n" + SystemPromptBuilder.Pane("reports"),
-                    Context = contextString,
-                    History = new System.Collections.Generic.List<JObject>(initialSnapshot),
-                    IncludeWriteTools = Config.WriteToolsEnabled,
-                    Temperature = _prefs.Temperature,
-                    Memory = _chats.Memory,
-                };
-
-                result = await _chat.RunTurnAsync(ctx, userText, _toolHost, sink, _activeCts.Token);
-
-                if (result.StopReason != StopReason.Error)
-                {
-                    for (int i = initialSnapshot.Count; i < ctx.History.Count; i++)
-                    {
-                        // A chip's prompt is Jameel Copilot's own English: kept as the line the user saw, marked so it is
-                        // not taken for the language the user writes in (StructuredAnswers.ReplyLanguage).
-                        var item = ctx.History[i];
-                        if ((string)item["role"] == "user" && chipId != null && i == initialSnapshot.Count) item = StructuredAnswers.ChipLine(shownUserText);
-                        _store.Append(item);
-                    }
-                    _chats.Save();
-                }
-                }
-                var finalText = (result.FinalAssistantText ?? "").Trim();
-                var canReply = false;
-                if (result.StopReason == StopReason.Completed && finalText.Length > 0 && !_mailboxOnlyMode
-                    && !isSummarizeChip && !isAttachmentChip && chipId != QuickActionChip.PrepMeetingChipId
-                    && IsDraftLikeAnswer(userText, finalText, isTranslateChip))
-                {
-                    var selMsg = await Task.Run(() => _surface?.GetCurrentSelection(includeFullBodies: false, maxItems: 1)?.Messages?.FirstOrDefault());
-                    if (selMsg != null && !string.IsNullOrEmpty(selMsg.Id))
-                    {
-                        _drafts[assistantId] = new ReplyDraft { Message = selMsg, Text = finalText, FollowUp = false };
-                        canReply = true;
-                    }
-                }
-                var opts = new JObject(
-                    new JProperty("stopped", result.StopReason == StopReason.Cancelled),
-                    new JProperty("error", result.StopReason == StopReason.Error),
-                    new JProperty("can_reply", canReply));
-                await RunScript("jameelcopilot.finalizeAssistantMessage(" + JsString(assistantId) + ", " +
-                                opts.ToString(Newtonsoft.Json.Formatting.None) + ");");
+                var result = isTranslateChip && fastMsg != null && !string.IsNullOrWhiteSpace(fastMsg.BodyPlaintext)
+                    ? await TranslateSelectedAsync(fastMsg, sink, ct)
+                    : (isSummarizeChip || isAttachmentChip) && fastMsg != null
+                        ? await SummarizeSelectedAsync(fastMsg, isAttachmentChip, initialSnapshot, sink, ct)
+                        : await AskMailboxAsync(userText, shownUserText, chipId, initialSnapshot, sink, ct);
+                await FinalizeTurnAsync(assistantId, result, userText, chipId);
             }
             catch (OperationCanceledException)
             {
@@ -497,6 +416,108 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 await RunScript("jameelcopilot.setComposerEnabled(true, false);");
                 TraceLog.Write("<< StartTurnAsync", "InboxCopilot");
             }
+        }
+
+        // Translate on the selected email: the sender's own text only, into Arabic or English by its letters.
+        private async Task<TurnResult> TranslateSelectedAsync(MessageDetail fastMsg, WebViewSink sink, CancellationToken ct)
+        {
+            var ownOnly = ComposeBody.FromPlainText(fastMsg.BodyPlaintext).Own;
+            var bodyText = (!string.IsNullOrWhiteSpace(ownOnly) ? ownOnly : ComposeBody.StripSignatureAndFooter(fastMsg.BodyPlaintext)).Trim();
+            var letters = bodyText.Count(char.IsLetter);
+            var arabicLetters = bodyText.Count(c => c >= '\u0600' && c <= '\u06FF');
+            var intoArabic = letters == 0 || ((double)arabicLetters / letters) < 0.35;
+            var action = intoArabic ? CustomApiChatService.ActionType.Arabic : CustomApiChatService.ActionType.English;
+            var ctx = CustomApiChatService.NewActionContext(action);
+            ctx.Temperature = _prefs.Temperature;
+            var prompt = "Action: translate into " + action + ". The text below is what the user wrote; work on this text only.\n\n" + bodyText;
+            var result = await _chat.RunTurnAsync(ctx, prompt, _toolHost, sink, ct);
+            if (result.StopReason != StopReason.Error && !string.IsNullOrEmpty(result.FinalAssistantText))
+            {
+                _store.Append(StructuredAnswers.ChipLine("Translate the selected message."));
+                _store.Append(HistoryMessage("assistant", result.FinalAssistantText));
+                _chats.Save();
+            }
+            return result;
+        }
+
+        // Summarize (or Summarize attachment) on the selected email: the email travels as data, with no tools.
+        private async Task<TurnResult> SummarizeSelectedAsync(MessageDetail fastMsg, bool isAttachmentChip, IReadOnlyList<JObject> initialSnapshot, WebViewSink sink, CancellationToken ct)
+        {
+            var language = StructuredAnswers.ReplyLanguage(initialSnapshot, "the language of the email");
+            var ctx = new ConversationContext
+            {
+                UseTools = false,
+                SystemInstructions = EmailSummary.Instructions(language, attachments: isAttachmentChip),
+                Context = EmailSummary.Context(fastMsg),
+                Temperature = _prefs.Temperature,
+                Memory = _chats.Memory,
+            };
+            var result = await _chat.RunTurnAsync(ctx, isAttachmentChip ? "Summarize the attachment(s)." : "Summarize this email.", _toolHost, sink, ct);
+            if (result.StopReason != StopReason.Error && !string.IsNullOrEmpty(result.FinalAssistantText))
+            {
+                _store.Append(StructuredAnswers.ChipLine(isAttachmentChip ? "Summarize the attachment(s)." : "Summarize the selected message."));
+                _store.Append(HistoryMessage("assistant", result.FinalAssistantText));
+                _chats.Save();
+            }
+            return result;
+        }
+
+        // A chat turn over the mailbox: the pane's texts, what is selected, the history and the tools.
+        private async Task<TurnResult> AskMailboxAsync(string userText, string shownUserText, string chipId, IReadOnlyList<JObject> initialSnapshot, WebViewSink sink, CancellationToken ct)
+        {
+            // Off the UI thread so the WebView2 UI never freezes while reading Outlook COM.
+            var contextString = await Task.Run(() => BuildContextForCurrentState(), ct);
+            var ctx = new ConversationContext
+            {
+                // One pane answers questions and writes reports: both texts, every turn.
+                SystemInstructions = SystemPromptBuilder.Pane("inbox") + "\n\n" + SystemPromptBuilder.Pane("reports"),
+                Context = contextString,
+                History = new System.Collections.Generic.List<JObject>(initialSnapshot),
+                IncludeWriteTools = Config.WriteToolsEnabled,
+                Temperature = _prefs.Temperature,
+                Memory = _chats.Memory,
+            };
+
+            var result = await _chat.RunTurnAsync(ctx, userText, _toolHost, sink, ct);
+
+            if (result.StopReason != StopReason.Error)
+            {
+                for (int i = initialSnapshot.Count; i < ctx.History.Count; i++)
+                {
+                    // A chip's prompt is Jameel Copilot's own English: kept as the line the user saw, marked so it is
+                    // not taken for the language the user writes in (StructuredAnswers.ReplyLanguage).
+                    var item = ctx.History[i];
+                    if ((string)item["role"] == "user" && chipId != null && i == initialSnapshot.Count) item = StructuredAnswers.ChipLine(shownUserText);
+                    _store.Append(item);
+                }
+                _chats.Save();
+            }
+            return result;
+        }
+
+        // Ends the answer's bubble: stopped, failed, or done, with Open reply when it reads as a reply to the selected email.
+        private async Task FinalizeTurnAsync(string assistantId, TurnResult result, string userText, string chipId)
+        {
+            var isTranslateChip = chipId == QuickActionChip.TranslateChipId;
+            var finalText = (result.FinalAssistantText ?? "").Trim();
+            var canReply = false;
+            if (result.StopReason == StopReason.Completed && finalText.Length > 0 && !_mailboxOnlyMode
+                && chipId != QuickActionChip.SummarizeChipId && chipId != QuickActionChip.AttachmentChipId && chipId != QuickActionChip.PrepMeetingChipId
+                && IsDraftLikeAnswer(userText, finalText, isTranslateChip))
+            {
+                var selMsg = await Task.Run(() => _surface?.GetCurrentSelection(includeFullBodies: false, maxItems: 1)?.Messages?.FirstOrDefault());
+                if (selMsg != null && !string.IsNullOrEmpty(selMsg.Id))
+                {
+                    _drafts[assistantId] = new ReplyDraft { Message = selMsg, Text = finalText, FollowUp = false };
+                    canReply = true;
+                }
+            }
+            var opts = new JObject(
+                new JProperty("stopped", result.StopReason == StopReason.Cancelled),
+                new JProperty("error", result.StopReason == StopReason.Error),
+                new JProperty("can_reply", canReply));
+            await RunScript("jameelcopilot.finalizeAssistantMessage(" + JsString(assistantId) + ", " +
+                            opts.ToString(Newtonsoft.Json.Formatting.None) + ");");
         }
 
         // A chip the pane runs itself.
