@@ -65,31 +65,6 @@ namespace JameelCopilot.Services
         }
 
         /// <summary>
-        /// A chat turn of a pane (<see cref="RunTurnAsync"/>) that ends with an answer when it can: when
-        /// the model used all its tool rounds with none, it is asked once more, without tools, to answer
-        /// from what it found (<see cref="StructuredAnswers.SynthesisRequest"/>). That request stays in the
-        /// history only when it got an answer, at <see cref="TurnResult.SynthesisAt"/>; one that was
-        /// stopped or failed is the turn's outcome.
-        /// </summary>
-        public async Task<TurnResult> RunChatTurnAsync(
-            ConversationContext context, string userMessage, IToolHost toolHost, ChatEventSink sink, CancellationToken cancellationToken)
-        {
-            var result = await RunTurnAsync(context, userMessage, toolHost, sink, cancellationToken).ConfigureAwait(false);
-            if (result.StopReason != StopReason.MaxRoundsReached || !string.IsNullOrWhiteSpace(result.FinalAssistantText)) return result;
-
-            context.UseTools = false;
-            var before = context.History.Count;
-            var answer = await RunTurnAsync(context, StructuredAnswers.SynthesisRequest, toolHost, sink, cancellationToken).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(answer.FinalAssistantText))
-            {
-                answer.SynthesisAt = before;
-                return answer;
-            }
-            context.History.RemoveRange(before, context.History.Count - before);   // no answer: the request is not kept either
-            return answer.StopReason == StopReason.Cancelled || answer.StopReason == StopReason.Error ? answer : result;
-        }
-
-        /// <summary>
         /// One chat turn: sends the conversation, runs the tools the model
         /// asks for (up to 16 rounds) and returns its final answer. Failures
         /// come back in the result with a message fit to show the user.
@@ -120,6 +95,9 @@ namespace JameelCopilot.Services
             for (var round = 1; round <= MaxToolRounds; round++)
             {
                 result.RoundsUsed = round;
+                // The last round answers from what was found: tools stay defined, since the history holds
+                // their calls, but none may be called.
+                var lastRound = context.UseTools && round == MaxToolRounds;
                 var messages = ChatCompletionsWire.ToMessages(
                     SystemPromptBuilder.Build(context.UseTools && !context.Structured, context.SystemInstructions, context.Context, DateTimeOffset.Now, context.Memory, context.Structured),
                     context.History);
@@ -147,6 +125,11 @@ namespace JameelCopilot.Services
                             + "\n\nCRITICAL TOOL BUDGET NOTICE: You have already executed multiple search/read rounds. Do NOT run further broad mailbox searches; synthesize and write your complete final answer for the user now based on the evidence already gathered (call outlook_read_messages at most once if you have unread IDs, otherwise reply immediately).";
                     }
                 }
+                if (lastRound && messages.Count > 0 && messages[0] is JObject lastSys && (string)lastSys["role"] == "system")
+                {
+                    lastSys["content"] = ((string)lastSys["content"] ?? "")
+                        + "\n\nLAST ROUND: no tool can be called now. Write the complete answer to the user's request from the messages and calendar items already found, in the language of the user's latest message.";
+                }
                 var body = ChatCompletionsWire.BuildRequest(
                     Config.Model,
                     messages,
@@ -157,10 +140,11 @@ namespace JameelCopilot.Services
                     Environment.UserName,
                     stream: true,
                     temperature: context.Temperature,
-                    maxTokens: Config.MaxOutputTokens);
+                    maxTokens: Config.MaxOutputTokens,
+                    toolChoice: lastRound ? "none" : "auto");
 
                 Action<string, string> onToolCallStarted = null;
-                if (context.UseTools) onToolCallStarted = (callId, name) => sink.OnToolCallStart(callId, name, "");
+                if (context.UseTools && !lastRound) onToolCallStarted = (callId, name) => sink.OnToolCallStart(callId, name, "");
                 var answer = await SendAsync(body, sink.OnTokenDelta, onToolCallStarted, cancellationToken)
                     .ConfigureAwait(false);
 
@@ -189,11 +173,12 @@ namespace JameelCopilot.Services
                 }
 
                 // A tool that was not offered is not run, whatever the answer asks for.
-                var calls = context.UseTools ? answer.ToolCalls : new JObject[0];
+                var calls = context.UseTools && !lastRound ? answer.ToolCalls : new JObject[0];
                 if (calls.Count == 0)
                 {
                     if (answer.Text.Length == 0)
                     {
+                        if (lastRound && answer.ToolCalls.Count > 0) break;   // a gateway that ignored "none": out of rounds
                         return Failed(result, sink, ApiErrors.EmptyAnswer);
                     }
                     sink.OnRoundBoundary();

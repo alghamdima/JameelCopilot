@@ -168,11 +168,12 @@ namespace JameelCopilot.Services
         /// <summary>
         /// One request body. No tools means no <c>tools</c> and no
         /// <c>tool_choice</c>; no effort, temperature or token limit means
-        /// that field is left out.
+        /// that field is left out. <paramref name="toolChoice"/> "none" keeps the
+        /// tools defined (the history holds their calls) but lets the model call none.
         /// </summary>
         public static JObject BuildRequest(
             string model, JArray messages, JArray tools, string reasoningEffort, string user, bool stream,
-            double? temperature = null, int? maxTokens = null)
+            double? temperature = null, int? maxTokens = null, string toolChoice = "auto")
         {
             var request = new JObject(
                 new JProperty("model", model ?? ""),
@@ -180,7 +181,7 @@ namespace JameelCopilot.Services
             if (tools != null && tools.Count > 0)
             {
                 request["tools"] = tools;
-                request["tool_choice"] = "auto";
+                request["tool_choice"] = toolChoice;
             }
             if (!string.IsNullOrEmpty(reasoningEffort))
             {

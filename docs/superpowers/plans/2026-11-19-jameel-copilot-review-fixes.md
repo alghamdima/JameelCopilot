@@ -103,11 +103,13 @@ The findings are listed under "Follow-ups" in
   folder. Cheap next to COM; a running cut-off would save the sort.
 - Speed of the all-mail search without its two early stops (broad newest,
   To:) is unmeasured on a large mailbox: the deployment checklist times it.
-- The round-limit answer (a second, tool-free turn) is written out in both
-  controllers; it belongs in `CustomApiChatService` as one option that also
-  says which history item to mark. Chip lines are built three ways (the
-  Inbox's `ChipLine`, and by hand in the compose pane); one
-  `StructuredAnswers.ChipLine` would serve both.
+- Done: the round-limit answer is the last tool round itself (tool_choice
+  "none", agent prompt); the second ask under the rewrite prompt is gone, and
+  chip lines are made by `StructuredAnswers.ChipLine` alone.
+- Found then: Summarize, Summarize attachment and Learn my style also run with
+  `UseTools = false`, so under `core-rewrite.txt` ("You rewrite or draft one
+  email ... Return only the email text"). They need a core of their own (the
+  structured one, or a "summarize" core); a prompt change, so the owner's call.
 - `ComposeDocument.InsertAtTopOfHtml` goes into WordSection1 only when it is
   the first thing after `<body>`; a comment or wrapper before it puts the
   text just outside it. Unknown without Outlook's real reply HTML: the

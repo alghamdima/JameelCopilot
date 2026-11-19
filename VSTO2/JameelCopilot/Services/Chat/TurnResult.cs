@@ -16,11 +16,5 @@ namespace JameelCopilot.Services.Chat
         public int RoundsUsed { get; set; }
         public IReadOnlyList<JObject> AppendedItems { get; set; } = new List<JObject>();
         public string ErrorMessage { get; set; }
-
-        /// <summary>
-        /// Where in the history the round-limit request sits when it was answered
-        /// (CustomApiChatService.RunChatTurnAsync); -1 when there is none.
-        /// </summary>
-        public int SynthesisAt { get; set; } = -1;
     }
 }

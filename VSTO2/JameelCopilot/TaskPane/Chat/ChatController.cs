@@ -304,7 +304,7 @@ namespace JameelCopilot.TaskPane.Chat
                 };
 
                 var sink = new WebViewSink(this, assistantId);
-                var result = await _chat.RunChatTurnAsync(ctx, userText, _toolHost, sink, _activeCts.Token);
+                var result = await _chat.RunTurnAsync(ctx, userText, _toolHost, sink, _activeCts.Token);
 
                 // Sync newly-appended items (user msg + assistant + tool round-
                 // trips) back into the store so the next turn starts from the
@@ -314,8 +314,7 @@ namespace JameelCopilot.TaskPane.Chat
                 {
                     for (int i = initialSnapshot.Count; i < ctx.History.Count; i++)
                     {
-                        // The round-limit request is Jameel Copilot's own words, not the user's: a chip line.
-                        _store.Append(i == result.SynthesisAt ? StructuredAnswers.ChipLine(StructuredAnswers.SynthesisRequest) : ctx.History[i]);
+                        _store.Append(ctx.History[i]);
                     }
                     _chats.Save();
                 }

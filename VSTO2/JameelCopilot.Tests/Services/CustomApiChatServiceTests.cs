@@ -356,90 +356,47 @@ namespace JameelCopilot.Tests.Services
             Assert.Equal(16, _http.Requests.Count);
         }
 
-        // A chat turn that used every tool round with no answer is asked once more, without tools, to
-        // answer from what it found. The request stays in the history only when it got an answer.
-        private void SixteenRoundsWithNoAnswer()
+        // The last round answers from what was found: the tools stay defined (the history holds their
+        // calls, and some gateways refuse tool messages without them) but tool_choice is "none", under the
+        // agent's own prompt. The old second ask ran under the email-rewrite prompt.
+        [Fact]
+        public async Task TheLastRound_AnswersFromWhatWasFound_WithNoToolCall()
+        {
+            for (var i = 0; i < 15; i++)
+            {
+                _http.QueueSse(HttpStatusCode.OK, Sse(ToolCall(0, "c" + i, "outlook_list_folders", "{}")));
+                _tools.Queue("outlook_list_folders", "[]");
+            }
+            _http.QueueSse(HttpStatusCode.OK, Sse(Text("Here is what I found.")));
+
+            var result = await Ask();
+
+            Assert.Equal((StopReason.Completed, "Here is what I found.", 16), (result.StopReason, result.FinalAssistantText, result.RoundsUsed));
+            Assert.Equal("auto", (string)Body(14)["tool_choice"]);
+            Assert.Equal("none", (string)Body(15)["tool_choice"]);
+            Assert.NotNull(Body(15)["tools"]);
+            var system = (string)Body(15)["messages"][0]["content"];
+            Assert.Contains("LAST ROUND: no tool can be called now.", system);
+            Assert.DoesNotContain("You rewrite or draft one email", system);
+            Assert.Equal(15, _tools.Calls.Count);
+        }
+
+        // A gateway that ignores "none" and asks for tools anyway: none is run or shown, and the turn is out of rounds.
+        [Fact]
+        public async Task ToolCallsInTheLastRound_AreNeitherRunNorShown()
         {
             for (var i = 0; i < 16; i++)
             {
                 _http.QueueSse(HttpStatusCode.OK, Sse(ToolCall(0, "c" + i, "outlook_list_folders", "{}")));
                 _tools.Queue("outlook_list_folders", "[]");
             }
-        }
 
-        private ConversationContext ChatContext() =>
-            new ConversationContext { SystemInstructions = "S", IncludeWriteTools = Config.WriteToolsEnabled };
+            var result = await Ask();
 
-        [Fact]
-        public async Task AChatTurnOutOfRounds_IsAnsweredFromWhatItFound()
-        {
-            SixteenRoundsWithNoAnswer();
-            _http.QueueSse(HttpStatusCode.OK, Sse(Text("Here is what I found.")));
-            var ctx = ChatContext();
-
-            var result = await _chat.RunChatTurnAsync(ctx, "hello", _tools, _sink, CancellationToken.None);
-
-            Assert.Equal((StopReason.Completed, "Here is what I found."), (result.StopReason, result.FinalAssistantText));
-            Assert.Equal(StructuredAnswers.SynthesisRequest, (string)ctx.History[result.SynthesisAt]["content"]);
-            Assert.Equal("user", (string)ctx.History[result.SynthesisAt]["role"]);
-            Assert.Null(Body(16)["tools"]);   // the last request offers no tools
-            Assert.False(ctx.UseTools);
-        }
-
-        // An empty answer is the service's error (already shown through the sink), so the turn ends as one.
-        [Fact]
-        public async Task ARequestAnsweredWithNothing_EndsTheTurnAsAnError_AndIsNotKept()
-        {
-            SixteenRoundsWithNoAnswer();
-            _http.QueueSse(HttpStatusCode.OK, Sse(Text("")));
-            var ctx = ChatContext();
-
-            var result = await _chat.RunChatTurnAsync(ctx, "hello", _tools, _sink, CancellationToken.None);
-
-            Assert.Equal(StopReason.Error, result.StopReason);
-            Assert.Equal(-1, result.SynthesisAt);
-            Assert.NotEmpty(_sink.Errors);
-            Assert.DoesNotContain(ctx.History, m => (string)m["content"] == StructuredAnswers.SynthesisRequest);
-        }
-
-        [Fact]
-        public async Task ARequestStopped_EndsTheTurnAsStopped()
-        {
-            SixteenRoundsWithNoAnswer();
-            using (var stop = new CancellationTokenSource())
-            {
-                _http.Queue(_ => { stop.Cancel(); throw new OperationCanceledException(stop.Token); });
-                var ctx = ChatContext();
-
-                var result = await _chat.RunChatTurnAsync(ctx, "hello", _tools, _sink, stop.Token);
-
-                Assert.Equal(StopReason.Cancelled, result.StopReason);
-                Assert.DoesNotContain(ctx.History, m => (string)m["content"] == StructuredAnswers.SynthesisRequest);
-            }
-        }
-
-        [Fact]
-        public async Task ARequestThatFailed_IsTheTurnsOutcome()
-        {
-            SixteenRoundsWithNoAnswer();
-            _http.QueueJson(HttpStatusCode.BadRequest, "{\"error\":{\"message\":\"boom\"}}");
-            var ctx = ChatContext();
-
-            var result = await _chat.RunChatTurnAsync(ctx, "hello", _tools, _sink, CancellationToken.None);
-
-            Assert.Equal(StopReason.Error, result.StopReason);
-            Assert.DoesNotContain(ctx.History, m => (string)m["content"] == StructuredAnswers.SynthesisRequest);
-        }
-
-        [Fact]
-        public async Task ATurnThatAnswered_IsNotAskedAgain()
-        {
-            _http.QueueSse(HttpStatusCode.OK, Sse(Text("hi")));
-
-            var result = await _chat.RunChatTurnAsync(ChatContext(), "hello", _tools, _sink, CancellationToken.None);
-
-            Assert.Equal(("hi", -1), (result.FinalAssistantText, result.SynthesisAt));
-            Assert.Single(_http.Requests);
+            Assert.Equal(StopReason.MaxRoundsReached, result.StopReason);
+            Assert.Equal(15, _tools.Calls.Count);
+            Assert.Equal(15, _sink.ToolStarts.Count);
+            Assert.Empty(_sink.Errors);
         }
 
         [Fact]

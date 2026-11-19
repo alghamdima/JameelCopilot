@@ -125,20 +125,19 @@ namespace JameelCopilot.Tests.TaskPane.InboxCopilot
             Assert.False(QuickActionChip.TryGetPromptChip(null, out _, out _));
         }
 
-        // When the model used all its tool rounds, the service asks once more (CustomApiChatServiceTests);
-        // both panes run their turn through it and save that request as a chip line, found by its place.
+        // The last tool round answers from what was found (CustomApiChatServiceTests): no pane asks again
+        // with words of its own, and chip lines are made in one place.
         [Theory]
         [InlineData("Chat", "ChatController.cs")]
         [InlineData("InboxCopilot", "InboxCopilotController.cs")]
-        public void TheRoundLimitRequest_IsNeverSavedAsTheUsers(string folder, string file)
+        public void NoPane_AsksTheModelAgainInItsOwnWords(string folder, string file)
         {
             var source = System.IO.File.ReadAllText(JameelCopilot.Tests.Helpers.RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", folder, file));
 
-            Assert.Contains("await _chat.RunChatTurnAsync(ctx, userText, _toolHost, sink, _activeCts.Token);", source);
-            Assert.Contains("i == result.SynthesisAt", source);
-            Assert.Contains("StructuredAnswers.ChipLine(StructuredAnswers.SynthesisRequest)", source);
-            Assert.DoesNotContain("MaxRoundsReached", source);   // the second ask is the service's, not a pane's copy
-            Assert.DoesNotContain("ChipLineMark", source);       // chip lines are made by StructuredAnswers.ChipLine
+            Assert.Contains("await _chat.RunTurnAsync(ctx, userText, _toolHost, sink, _activeCts.Token);", source);
+            Assert.DoesNotContain("MaxRoundsReached", source);
+            Assert.DoesNotContain("ctx.UseTools = false", source);   // the old second ask under the rewrite prompt
+            Assert.DoesNotContain("ChipLineMark", source);   // chip lines are made by StructuredAnswers.ChipLine
         }
 
         [Fact]

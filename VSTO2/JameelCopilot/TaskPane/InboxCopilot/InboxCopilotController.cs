@@ -441,7 +441,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                     Memory = _chats.Memory,
                 };
 
-                result = await _chat.RunChatTurnAsync(ctx, userText, _toolHost, sink, _activeCts.Token);
+                result = await _chat.RunTurnAsync(ctx, userText, _toolHost, sink, _activeCts.Token);
 
                 if (result.StopReason != StopReason.Error)
                 {
@@ -451,7 +451,6 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                         // not taken for the language the user writes in (StructuredAnswers.ReplyLanguage).
                         var item = ctx.History[i];
                         if ((string)item["role"] == "user" && chipId != null && i == initialSnapshot.Count) item = StructuredAnswers.ChipLine(shownUserText);
-                        else if (i == result.SynthesisAt) item = StructuredAnswers.ChipLine(StructuredAnswers.SynthesisRequest);
                         _store.Append(item);
                     }
                     _chats.Save();
