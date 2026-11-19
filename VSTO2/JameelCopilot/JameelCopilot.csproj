@@ -374,6 +374,7 @@
     <Compile Include="Services\Tools\SearchResultProjector.cs" />
     <Compile Include="Services\Tools\LiveAdvancedSearchHost.cs" />
     <Compile Include="Services\Tools\LiveOutlookSurface.cs" />
+    <Compile Include="Services\Tools\WriteToolAudit.cs" />
     <Compile Include="Services\Tools\LiveOutlookSurface.Calendar.cs" />
     <Compile Include="Services\Tools\LiveOutlookSurface.Export.cs" />
     <Compile Include="Services\Tools\LiveOutlookSurface.People.cs" />

@@ -1,0 +1,58 @@
+using System.IO;
+using JameelCopilot.Services.Tools;
+using JameelCopilot.Tests.Helpers;
+using Xunit;
+
+namespace JameelCopilot.Tests.Services.Tools
+{
+    /// <summary>
+    /// When the model changes the mailbox by itself (a write tool an
+    /// administrator enabled), the chat says what it changed.
+    /// </summary>
+    public class WriteToolAuditTests
+    {
+        [Theory]
+        [InlineData("outlook_mark_as_read", "{\"message_id\":\"m1\",\"read\":true}", "Wrote: marked an email as read.")]
+        [InlineData("outlook_mark_as_read", "{\"message_id\":\"m1\",\"read\":false}", "Wrote: marked an email as unread.")]
+        [InlineData("outlook_flag_message", "{\"message_id\":\"m1\",\"flag\":\"todo\"}", "Wrote: flagged an email for follow-up.")]
+        [InlineData("outlook_flag_message", "{\"message_id\":\"m1\",\"flag\":\"complete\"}", "Wrote: marked an email's flag complete.")]
+        [InlineData("outlook_flag_message", "{\"message_id\":\"m1\",\"flag\":\"none\"}", "Wrote: cleared an email's flag.")]
+        [InlineData("outlook_set_category", "{\"message_id\":\"m1\",\"category\":\"Finance\\nQ4\"}", "Wrote: set the category \"Finance Q4\" on an email.")]
+        [InlineData("outlook_create_draft", "{\"subject\":\"Hi\",\"body_plaintext\":\"x\"}", "Wrote: saved a draft in Drafts.")]
+        public void EachWriteTool_HasItsLine(string tool, string args, string line)
+        {
+            Assert.Equal(line, WriteToolAudit.Line(tool, args));
+        }
+
+        [Theory]
+        [InlineData("outlook_search_messages", "{}")]
+        [InlineData("jc_propose_meeting", "{}")]
+        [InlineData(null, "{}")]
+        public void OtherTools_HaveNone(string tool, string args)
+        {
+            Assert.Null(WriteToolAudit.Line(tool, args));
+        }
+
+        [Theory]
+        [InlineData("not json")]
+        [InlineData("{\"flag\":{\"x\":1}}")]
+        [InlineData(null)]
+        public void BadArguments_StillGiveALine_AndNeverThrow(string args)
+        {
+            Assert.Equal("Wrote: flagged an email for follow-up.", WriteToolAudit.Line("outlook_flag_message", args));
+        }
+
+        // Both panes show the line, and only after the call succeeded.
+        [Theory]
+        [InlineData("Chat", "ChatController.cs")]
+        [InlineData("InboxCopilot", "InboxCopilotController.cs")]
+        public void BothPanes_ShowTheLine_AfterASuccessfulWrite(string folder, string file)
+        {
+            var source = File.ReadAllText(RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", folder, file));
+
+            Assert.Contains("_audit[callId ?? \"\"] = WriteToolAudit.Line(name, argsJson);", source);
+            Assert.Contains("if (ok && _audit.TryGetValue(callId ?? \"\", out var line) && line != null)", source);
+            Assert.Contains("\"jameelcopilot.appendAuditRow(\" + JsString(line) + \");\"", source);
+        }
+    }
+}
