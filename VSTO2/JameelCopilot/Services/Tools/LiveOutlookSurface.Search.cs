@@ -394,7 +394,6 @@ namespace JameelCopilot.Services.Tools
             SearchMessagesArgs args, string filter, string scopeMode, CancellationToken ct)
         {
             var allInputs = new List<MessageProjectionInput>();
-            var earlyStop = false;
             var searchAllMail = scopeMode == "all_mail" || scopeMode == "auto";
 
             IReadOnlyList<Outlook.MAPIFolder> folders;
@@ -497,42 +496,10 @@ namespace JameelCopilot.Services.Tools
                 // blocks the UI thread for the whole folder; without this the mail
                 // client freezes until the walk ends.
                 try { _marshaller.YieldAsync(ct).GetAwaiter().GetResult(); } catch (OperationCanceledException) { throw; }
-                if (SearchFallbackBudget.ShouldStopRecipientAllMailScan(args, scopeMode, allInputs.Count))
-                {
-                    try
-                    {
-                        JameelCopilot.Diagnostics.TraceLog.Write(
-                            "SearchMessages fallback recipient_all_mail_early_stop candidates=" + allInputs.Count
-                            + " searched=" + searched
-                            + " max_results=" + args.MaxResults
-                            + " recipient_len=" + (args.To?.Length ?? 0),
-                            "LiveOutlookSurface");
-                    }
-                    catch { }
-                    earlyStop = true;
-                    break;
-                }
-
-                if (SearchFallbackBudget.ShouldStopBroadAllMailScan(args, scopeMode, allInputs.Count))
-                {
-                    try
-                    {
-                        JameelCopilot.Diagnostics.TraceLog.Write(
-                            "SearchMessages fallback broad_all_mail_early_stop cap=" + args.MaxResults
-                            + " candidates=" + allInputs.Count
-                            + " searched=" + searched
-                            + " max_results=" + args.MaxResults,
-                            "LiveOutlookSurface");
-                    }
-                    catch { }
-                    earlyStop = true;
-                    break;
-                }
             }
 
             var projected = ProjectWithYieldedSnippets(allInputs, args, ct);
             try { JameelCopilot.Diagnostics.TraceLog.Write("SearchMessages fallback folders=" + folders.Count + " searched=" + searched + " pruned=" + pruned, "LiveOutlookSurface"); } catch { }
-            if (earlyStop) projected.Truncated = true;
             return projected;
         }
 

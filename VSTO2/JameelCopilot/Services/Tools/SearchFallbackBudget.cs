@@ -86,28 +86,6 @@ namespace JameelCopilot.Services.Tools
             };
         }
 
-        public static bool ShouldStopRecipientAllMailScan(
-            SearchMessagesArgs args, string scopeMode, int candidateCount)
-        {
-            if (args == null) return false;
-            if (candidateCount < args.MaxResults) return false;
-            if (args.MaxResults <= 0 || args.MaxResults == int.MaxValue) return false;
-            if (string.IsNullOrWhiteSpace(args.To)) return false;
-            if (!DescendingForSortOrder(args.SortOrder)) return false;
-            if (!string.IsNullOrWhiteSpace(args.FolderId)) return false;
-
-            return string.Equals(scopeMode, "all_mail", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(scopeMode, "auto", StringComparison.OrdinalIgnoreCase);
-        }
-
-        public static bool ShouldStopBroadAllMailScan(
-            SearchMessagesArgs args, string scopeMode, int candidateCount)
-        {
-            if (args == null) return false;
-            if (candidateCount < args.MaxResults) return false;
-            return IsBroadFiniteNewestAllMail(args, IsAllMailScope(scopeMode));
-        }
-
         private static bool IsBroadFiniteNewestAllMail(SearchMessagesArgs args, bool allMail)
         {
             if (args == null) return false;
@@ -135,12 +113,6 @@ namespace JameelCopilot.Services.Tools
         {
             return string.IsNullOrWhiteSpace(value)
                 || string.Equals(value, "any", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool IsAllMailScope(string scopeMode)
-        {
-            return string.Equals(scopeMode, "all_mail", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(scopeMode, "auto", StringComparison.OrdinalIgnoreCase);
         }
     }
 }
