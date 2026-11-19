@@ -163,9 +163,11 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
   `StructuredAnswers` puts emails in the prompt (sender text on one line,
   snippets behind "> ") and parses the JSON; the host keeps only ids it gave
   and keeps what a button acts on.
-- A chip whose answer is a card (Start my day, Action items, Waiting for a
-  reply) runs through `InboxCopilotController.RunCardAsync`: the gate, the
-  working line, and what a failure shows. The user line such a chip leaves
+- A chip whose answer is a card (Prioritize, Start my day, Action items,
+  Waiting for a reply, Tidy) runs through `InboxCopilotController.RunCardAsync`
+  (in `InboxCopilotController.Cards.cs`, with what the cards' buttons act
+  on): the gate, the working line, and what a failure shows. A new card chip
+  uses it too, never a copy (a test holds it). The user line such a chip leaves
   in the chat is Jameel Copilot's own English (`ChipLine`); it is marked so that
   `StructuredAnswers.ReplyLanguage` does not take it for the language the
   user writes in.
