@@ -88,8 +88,7 @@ The findings are listed under "Follow-ups" in
 
 ## Found while fixing (not yet done)
 - Done: every tool's arguments are read as written (`ToolArgs.Parse`, in the
-  dispatcher and every tool but the exports, which keep `JObject.Parse` so a
-  date types an Excel cell).
+  dispatcher and every tool; Excel types a date cell from the string).
 - Tidy's Undo can reverse an email the user changed after the proposal (read
   it in Outlook, then Apply, then Undo marks it unread). Fixing it needs the
   surface to tell "changed" from "was already so" (a third answer for
@@ -104,3 +103,16 @@ The findings are listed under "Follow-ups" in
   folder. Cheap next to COM; a running cut-off would save the sort.
 - Speed of the all-mail search without its two early stops (broad newest,
   To:) is unmeasured on a large mailbox: the deployment checklist times it.
+- The round-limit answer (a second, tool-free turn) is written out in both
+  controllers; it belongs in `CustomApiChatService` as one option that also
+  says which history item to mark. Chip lines are built three ways (the
+  Inbox's `ChipLine`, and by hand in the compose pane); one
+  `StructuredAnswers.ChipLine` would serve both.
+- `ComposeDocument.InsertAtTopOfHtml` goes into WordSection1 only when it is
+  the first thing after `<body>`; a comment or wrapper before it puts the
+  text just outside it. Unknown without Outlook's real reply HTML: the
+  compose checks in Deploy/README.txt.
+- The calendar opens exceptions whose original date is within a month of the
+  period. Letting Outlook expand occurrences (Items.Sort("[Start]") with
+  IncludeRecurrences) would replace the day walk and the exception walk, and
+  needs the calendar checks run by hand.
