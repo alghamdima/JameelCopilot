@@ -58,15 +58,19 @@ namespace JameelCopilot.Services.Tools
         /// <summary>
         /// A saved reply no window shows (create_draft): the text goes at the top of its HTML, above
         /// the quoted message, which keeps its layout. Assigning Body would replace the thread with
-        /// the text alone. The text is escaped: it is the model's, not markup.
+        /// the text alone. Each line is an MsoNormal paragraph inside Word's WordSection1, so it takes
+        /// the message's font; the text is escaped: it is the model's, not markup.
         /// </summary>
         public static string InsertAtTopOfHtml(string html, string text)
         {
             var lines = (text ?? "").Replace("\r\n", "\n").Split('\n');
-            var block = "<div>" + string.Join("<br>", Array.ConvertAll(lines, System.Net.WebUtility.HtmlEncode)) + "</div><br>";
+            var block = string.Concat(Array.ConvertAll(lines, line =>
+                "<p class=MsoNormal>" + (line.Length == 0 ? "&nbsp;" : System.Net.WebUtility.HtmlEncode(line)) + "</p>"))
+                + "<p class=MsoNormal>&nbsp;</p>";
             html = html ?? "";
+            var section = System.Text.RegularExpressions.Regex.Match(html, @"<div[^>]*\bclass=[""']?WordSection1\b[^>]*>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             var body = html.IndexOf("<body", StringComparison.OrdinalIgnoreCase);
-            var open = body < 0 ? -1 : html.IndexOf('>', body);
+            var open = section.Success ? section.Index + section.Length - 1 : body < 0 ? -1 : html.IndexOf('>', body);
             return open < 0 ? block + html : html.Substring(0, open + 1) + block + html.Substring(open + 1);
         }
 

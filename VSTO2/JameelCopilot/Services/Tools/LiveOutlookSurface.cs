@@ -288,9 +288,11 @@ namespace JameelCopilot.Services.Tools
                     draft.Subject = args.Subject ?? "";
                     var text = args.BodyPlaintext ?? "";
                     // A reply holds the quoted thread: the text goes above it. Not an open window, so no editor.
+                    // Rich text is made HTML first: Outlook converts its formatting, which assigning Body would drop.
+                    if (isReply && draft.BodyFormat == Outlook.OlBodyFormat.olFormatRichText) draft.BodyFormat = Outlook.OlBodyFormat.olFormatHTML;
                     if (!isReply) draft.Body = text;
                     else if (draft.BodyFormat == Outlook.OlBodyFormat.olFormatHTML) draft.HTMLBody = ComposeDocument.InsertAtTopOfHtml(draft.HTMLBody, text);
-                    else draft.Body = text + "\r\n\r\n" + (draft.Body ?? "");
+                    else draft.Body = text + "\r\n\r\n" + (draft.Body ?? "");   // plain text has no formatting to lose
                     if (args.To != null && args.To.Count > 0)
                         draft.To = string.Join("; ", args.To);
                     if (args.Cc != null && args.Cc.Count > 0)

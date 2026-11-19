@@ -12,17 +12,31 @@ namespace JameelCopilot.Tests.Services.Tools
     /// </summary>
     public class ComposeDocumentHtmlTests
     {
+        private const string Para = "<p class=MsoNormal>";
+        private const string Gap = "<p class=MsoNormal>&nbsp;</p>";
+
+        // The shape of Outlook's Reply(): Word's section, then the header of the quoted message.
         private const string Reply =
-            "<html><head><style>p{margin:0}</style></head><body lang=EN-US style='word-wrap:break-word'>" +
-            "<div id=divRplyFwdMsg><b>From:</b> Sara</div><p>Original question</p></body></html>";
+            "<html><head><style>p.MsoNormal{font-family:Calibri}</style></head><body lang=EN-US style='word-wrap:break-word'>" +
+            "<div class=WordSection1><p class=MsoNormal>&nbsp;</p><div id=divRplyFwdMsg><b>From:</b> Sara</div>" +
+            "<p class=MsoNormal>Original question</p></div></body></html>";
 
         [Fact]
-        public void TheText_GoesAboveTheQuotedMessage()
+        public void TheText_GoesAboveTheQuotedMessage_InTheMessagesOwnStyle()
         {
-            var html = ComposeDocument.InsertAtTopOfHtml(Reply, "Thanks Sara,\nIt is attached.");
+            var html = ComposeDocument.InsertAtTopOfHtml(Reply, "Thanks Sara,\n\nIt is attached.");
 
-            Assert.StartsWith("<html><head><style>p{margin:0}</style></head><body lang=EN-US style='word-wrap:break-word'><div>Thanks Sara,<br>It is attached.</div><br><div id=divRplyFwdMsg>", html);
-            Assert.EndsWith("<p>Original question</p></body></html>", html);
+            Assert.StartsWith("<html><head><style>p.MsoNormal{font-family:Calibri}</style></head><body lang=EN-US style='word-wrap:break-word'>" +
+                "<div class=WordSection1>" + Para + "Thanks Sara,</p>" + Gap + Para + "It is attached.</p>" + Gap + "<p class=MsoNormal>&nbsp;</p><div id=divRplyFwdMsg>", html);
+            Assert.EndsWith("<p class=MsoNormal>Original question</p></div></body></html>", html);
+        }
+
+        [Theory]
+        [InlineData("<body><div class=\"WordSection1\" lang=AR>x</div></body>", "<body><div class=\"WordSection1\" lang=AR>")]
+        [InlineData("<body><DIV CLASS='WordSection1'>x</DIV></body>", "<body><DIV CLASS='WordSection1'>")]
+        public void TheWordSection_IsFound_HoweverItIsWritten(string html, string start)
+        {
+            Assert.StartsWith(start + Para + "Hi</p>" + Gap, ComposeDocument.InsertAtTopOfHtml(html, "Hi"));
         }
 
         [Fact]
@@ -30,17 +44,22 @@ namespace JameelCopilot.Tests.Services.Tools
         {
             var html = ComposeDocument.InsertAtTopOfHtml("<body>", "<script>x</script> & \"q\"\r\nline 2");
 
-            Assert.Equal("<body><div>&lt;script&gt;x&lt;/script&gt; &amp; &quot;q&quot;<br>line 2</div><br>", html);
+            Assert.Equal("<body>" + Para + "&lt;script&gt;x&lt;/script&gt; &amp; &quot;q&quot;</p>" + Para + "line 2</p>" + Gap, html);
         }
 
         [Theory]
-        [InlineData(null, "<div>Hi</div><br>")]
-        [InlineData("", "<div>Hi</div><br>")]
-        [InlineData("<p>no body tag</p>", "<div>Hi</div><br><p>no body tag</p>")]
-        [InlineData("<BODY>x</BODY>", "<BODY><div>Hi</div><br>x</BODY>")]
-        public void WithoutABodyTag_TheTextLeads(string html, string expected)
+        [InlineData(null, "")]
+        [InlineData("", "")]
+        [InlineData("<p>no body tag</p>", "<p>no body tag</p>")]
+        public void WithoutABodyTag_TheTextLeads(string html, string rest)
         {
-            Assert.Equal(expected, ComposeDocument.InsertAtTopOfHtml(html, "Hi"));
+            Assert.Equal(Para + "Hi</p>" + Gap + rest, ComposeDocument.InsertAtTopOfHtml(html, "Hi"));
+        }
+
+        [Fact]
+        public void WithABodyButNoWordSection_TheTextFollowsTheBody()
+        {
+            Assert.Equal("<BODY>" + Para + "Hi</p>" + Gap + "x</BODY>", ComposeDocument.InsertAtTopOfHtml("<BODY>x</BODY>", "Hi"));
         }
 
         // Assigning Body on Outlook's Reply() replaced the quoted thread with the text alone.
@@ -53,6 +72,7 @@ namespace JameelCopilot.Tests.Services.Tools
 
             Assert.Contains("draft.HTMLBody = ComposeDocument.InsertAtTopOfHtml(draft.HTMLBody, text);", method);
             Assert.Contains("if (!isReply) draft.Body = text;", method);
+            Assert.Contains("draft.BodyFormat = Outlook.OlBodyFormat.olFormatHTML;", method);   // rich text is converted, not flattened
             Assert.DoesNotContain("draft.Body = args.BodyPlaintext", method);
             foreach (var verb in new[] { ".Send(", ".Display(" }) Assert.DoesNotContain(verb, method);
         }
