@@ -83,7 +83,7 @@ namespace JameelCopilot.TaskPane.Chat
             }
             catch (Exception ex)
             {
-                TraceLog.Write("ExportPdfAsync error: " + ex.Message, "ExportBridge");
+                TraceLog.Write("ExportPdfAsync error: " + TraceLog.Code(ex), "ExportBridge");
                 await PostErrorAsync(messageId, "pdf_render_failed", ex.Message).ConfigureAwait(false);
             }
         }
@@ -100,7 +100,7 @@ namespace JameelCopilot.TaskPane.Chat
             }
             catch (Exception ex)
             {
-                TraceLog.Write("OpenFileAsync error: " + ex.Message, "ExportBridge");
+                TraceLog.Write("OpenFileAsync error: " + TraceLog.Code(ex), "ExportBridge");
                 await PostErrorAsync(messageId, "open_file_failed", ex.Message).ConfigureAwait(false);
             }
         }
@@ -116,7 +116,7 @@ namespace JameelCopilot.TaskPane.Chat
             }
             catch (Exception ex)
             {
-                TraceLog.Write("RevealInExplorerAsync error: " + ex.Message, "ExportBridge");
+                TraceLog.Write("RevealInExplorerAsync error: " + TraceLog.Code(ex), "ExportBridge");
                 await PostErrorAsync(messageId, "reveal_in_explorer_failed", ex.Message).ConfigureAwait(false);
             }
         }

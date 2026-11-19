@@ -289,7 +289,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                     }
                     catch { }
                 }
-                catch (Exception ex) { TraceLog.Write("PushContextStrip surface error: " + ex.Message, "InboxCopilot"); }
+                catch (Exception ex) { TraceLog.Write("PushContextStrip surface error: " + TraceLog.Code(ex), "InboxCopilot"); }
                 if (string.IsNullOrWhiteSpace(folderName)) folderName = "Mailbox";
 
                 var ctx = new JObject(
@@ -354,7 +354,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             }
             catch (Exception ex)
             {
-                TraceLog.Write("PushContextStripAndChips error: " + ex.Message, "InboxCopilot");
+                TraceLog.Write("PushContextStripAndChips error: " + TraceLog.Code(ex), "InboxCopilot");
             }
         }
 
@@ -463,7 +463,12 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 {
                     for (int i = initialSnapshot.Count; i < ctx.History.Count; i++)
                     {
-                        _store.Append(ctx.History[i]);
+                        // A chip's prompt is Jameel Copilot's own English: kept as the line the user saw, marked so it is
+                        // not taken for the language the user writes in (StructuredAnswers.ReplyLanguage).
+                        var item = chipId != null && i == initialSnapshot.Count && (string)ctx.History[i]["role"] == "user"
+                            ? ChipLine(shownUserText)
+                            : ctx.History[i];
+                        _store.Append(item);
                     }
                     _chats.Save();
                 }
@@ -494,7 +499,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             }
             catch (System.Runtime.InteropServices.COMException ex)
             {
-                TraceLog.Write("StartTurnAsync COMException: " + ex.Message, "InboxCopilot");
+                TraceLog.Write("StartTurnAsync COMException: " + TraceLog.Code(ex), "InboxCopilot");
                 await RunScript("jameelcopilot.finalizeAssistantMessage(" + JsString(assistantId) + ", {});");
             }
             catch (Exception ex)

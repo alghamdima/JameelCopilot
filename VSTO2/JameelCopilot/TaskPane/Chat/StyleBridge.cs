@@ -36,7 +36,7 @@ namespace JameelCopilot.TaskPane.Chat
             _chat = chat;
             _toolHost = toolHost;
             _temperature = temperature ?? (() => null);
-            _busy = busy ?? (() => false);
+            _busy = busy ?? throw new ArgumentNullException(nameof(busy));
             _runScript = runScript ?? throw new ArgumentNullException(nameof(runScript));
         }
 

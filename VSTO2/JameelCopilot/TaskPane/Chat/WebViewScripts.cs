@@ -40,7 +40,7 @@ namespace JameelCopilot.TaskPane.Chat
             }
             catch (Exception ex)
             {
-                TraceLog.Write("RunScript EXCEPTION: " + ex.Message, logTag);
+                TraceLog.Write("RunScript EXCEPTION: " + TraceLog.Code(ex), logTag);
             }
         }
     }

@@ -84,3 +84,8 @@ The findings are listed under "Follow-ups" in
   turned "2026-11-19T10:00:00" into "11/19/2026 10:00:00" in a category or a
   subject. The other tools still use `JObject.Parse`: `ExcelCellCoercer` relies
   on date tokens to type Excel cells, so changing them is its own piece of work.
+- Tidy's Undo can reverse an email the user changed after the proposal (read
+  it in Outlook, then Apply, then Undo marks it unread). Fixing it needs the
+  surface to tell "changed" from "was already so" (a third answer for
+  MarkAsRead/FlagMessage, or a read of the current state); deferred: COM code
+  no test here reaches, for a rare case Undo itself makes visible.

@@ -53,7 +53,8 @@ namespace JameelCopilot.Tests.Services
         public void TheTools_LogErrorCodes_NotErrorText()
         {
             var tools = Path.GetDirectoryName(RepoFiles.Find("VSTO2", "JameelCopilot", "Services", "Tools", "IOutlookTool.cs"));
-            var texts = Directory.GetFiles(tools, "*.cs")
+            var panes = Path.GetDirectoryName(RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", "AITaskPane.cs"));
+            var texts = Directory.GetFiles(tools, "*.cs").Concat(Directory.GetFiles(panes, "*.cs", SearchOption.AllDirectories))
                 .SelectMany(f => TraceStatements(File.ReadAllText(f)).Where(s => s.Contains(".Message")).Select(s => Path.GetFileName(f) + ": " + s))
                 .ToList();
 
