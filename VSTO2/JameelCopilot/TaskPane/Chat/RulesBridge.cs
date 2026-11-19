@@ -30,7 +30,8 @@ namespace JameelCopilot.TaskPane.Chat
         {
             if (!ok || callId == null || toolName != ProposeRuleTool.ToolName) return;
             var rule = RuleProposal.FromResult(resultJson);
-            if (rule != null) _proposed[callId] = rule;
+            if (rule == null) return;
+            lock (_proposed) _proposed[callId] = rule;   // the service's thread; the page's message reads it
         }
 
         /// <summary>True when the message was a rule card's.</summary>
@@ -39,8 +40,12 @@ namespace JameelCopilot.TaskPane.Chat
             if (type != "rule_create") return false;
             var token = payload?["call"];
             var callId = token != null && token.Type == JTokenType.String ? (string)token : null;
-            if (callId == null || !_proposed.TryGetValue(callId, out var rule)) return true;
-            _proposed.Remove(callId);   // one click, one rule
+            RuleProposal rule;
+            lock (_proposed)
+            {
+                if (callId == null || !_proposed.TryGetValue(callId, out rule)) return true;
+                _proposed.Remove(callId);   // one click, one rule, even on two quick clicks
+            }
 
             var created = false;
             try

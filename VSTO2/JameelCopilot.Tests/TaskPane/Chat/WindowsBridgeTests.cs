@@ -113,6 +113,22 @@ namespace JameelCopilot.Tests.TaskPane.Chat
             Assert.Equal("jameelcopilot.appendAuditRow(\"That email could not be opened. It may have been moved or deleted.\");", Assert.Single(_scripts));
         }
 
+        // The service keeps proposals from its own thread while the page's clicks read them. A race this
+        // narrow does not show in a unit test (a stress test passed without the lock), so the lock is held here.
+        [Theory]
+        [InlineData("WindowsBridge.cs", "_meetings")]
+        [InlineData("RulesBridge.cs", "_proposed")]
+        public void TheKeptProposals_AreTouchedOnlyUnderTheirLock(string file, string field)
+        {
+            var source = System.IO.File.ReadAllText(JameelCopilot.Tests.Helpers.RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", "Chat", file));
+            var locked = System.Text.RegularExpressions.Regex.Replace(source,
+                @"lock \(" + field + @"\)\s*(\{[^{}]*\}|[^;{]*;)", "");
+            var outside = System.Text.RegularExpressions.Regex.Matches(locked, field + @"\s*[\.\[]").Count;
+
+            Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(source, @"lock \(" + field + @"\)").Count);
+            Assert.Equal(0, outside);
+        }
+
         [Fact]
         public void OtherMessages_AreNotTheBridges()
         {

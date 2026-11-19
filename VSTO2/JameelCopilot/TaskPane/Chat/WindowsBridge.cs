@@ -31,7 +31,8 @@ namespace JameelCopilot.TaskPane.Chat
         {
             if (!ok || callId == null || toolName != ProposeMeetingTool.ToolName) return;
             var proposal = MeetingProposal.FromResult(resultJson);
-            if (proposal != null) _meetings[callId] = proposal;
+            if (proposal == null) return;
+            lock (_meetings) _meetings[callId] = proposal;   // the service's thread; the page's message reads it
         }
 
         /// <summary>True when the message was a card button's that opens a window.</summary>
@@ -57,9 +58,14 @@ namespace JameelCopilot.TaskPane.Chat
             var opened = false;
             try
             {
-                if (callId != null && _meetings.TryGetValue(callId, out var proposal) && _surface != null)
+                MeetingProposal chosen = null;
+                lock (_meetings)
                 {
-                    opened = _surface.OpenMeetingRequest(WithRoomFor(proposal, slot, roomIndex), slot);
+                    if (callId != null && _meetings.TryGetValue(callId, out var proposal)) chosen = WithRoomFor(proposal, slot, roomIndex);
+                }
+                if (chosen != null && _surface != null)
+                {
+                    opened = _surface.OpenMeetingRequest(chosen, slot);
                 }
             }
             catch (Exception ex)
