@@ -39,7 +39,11 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
     window, `InboxCopilot/InboxCopilotController.cs` for the Inbox) and the
     WebView2 bridge. What both need lives once: `Chat/ChatsBridge.cs` (saved
     chats and memory), `Chat/ComposeChips.cs` (chips and draft-card scripts),
-    `Chat/PrefsBridge.cs`, `Chat/ExportBridge.cs`.
+    `Chat/PrefsBridge.cs`, `Chat/ExportBridge.cs`, `Chat/RulesBridge.cs`,
+    `Chat/WindowsBridge.cs` (a meeting card's window, and an email listed
+    under an answer),
+    `Chat/StyleBridge.cs` (Learn my style) and `Chat/WebViewScripts.cs`
+    (running a script on the page from any thread).
   - `Services/CustomApiChatService.cs` — the only code that makes network
     requests: streaming, multi-round tool dispatch, user-facing errors.
     `ChatCompletionsWire.cs` (history to request) and `ChatStreamReader.cs`
@@ -142,8 +146,16 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
   (`jc_remember`); the page's Save button writes it. A note is one line
   (`UserMemoryService.Clean`) and goes into every prompt after the date.
 - Jameel Copilot opens Outlook's reply window (`LiveOutlookSurface.OpenReplyWithText`)
-  and meeting window (`OpenMeetingRequest`) only from a card's button. It
-  never sends, saves or deletes.
+  and meeting window (`OpenMeetingRequest`, through `WindowsBridge`, from a
+  proposal the host kept) only from a card's button. It never sends, saves
+  or deletes.
+- Code both panes need goes into a bridge in `TaskPane/Chat/`, not into both
+  controllers: `Handle(type, payload)` for the page's message (`HandleAsync`
+  with a token when the work is async, as `ExportBridge`), `Offered(...)` only
+  when it keeps what a tool proposed (`RulesBridge`, `WindowsBridge`), and a
+  narrow surface interface for Outlook so a test can fake it. A guard that
+  checked both controllers then reads the bridge and checks that each
+  controller calls it.
 - Answers Jameel Copilot shows as data (Prioritize, Review, Tidy) use the structured core
   (`core-structured.txt`, `ConversationContext.Structured`, no tools):
   `StructuredAnswers` puts emails in the prompt (sender text on one line,
@@ -164,9 +176,16 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
   is Outlook's own name check): a bare first name reaches nobody and no
   calendar is read for it. Rooms come from the address book's room list
   (`outlook_find_rooms`).
-- Source guards cut `LiveOutlookSurface.cs` from one method's name to the
-  next one's (`OpenMeetingRequest`, `OpenMessage`, `OpenReplyWithText`). Put
-  a new public method at the end of the public ones, before `Run<T>`.
+- `LiveOutlookSurface` is one partial class in six files by concern (the
+  main file, `.Search`, `.Read`, `.People`, `.Export`, `.Calendar`); a new
+  method goes into the part of its concern, and a helper two parts use
+  lives in the main file. Source guards read the main file alone, so these
+  stay there, in this order, with nothing put between each pair: `OpenMessage`
+  ... `public void GetOwner(`; `OpenMeetingRequest` ... GetOwner's summary
+  ("The mailbox owner's name"); `OpenReplyWithText` ... `ListFolders()`;
+  `CreateRule` ... `private T Run<T>(`. `GetCurrentComposeState` stays
+  there too (`ComposePromptTests`). A check on the whole class reads every
+  part (`RepoFiles.ReadPartialClass`).
 - Tidy's Apply changes mail (mark read, flag) on the user's click, whatever
   `EnabledWriteTools` says: that setting governs what the model may do by
   itself. Only unread, unflagged mail is proposed, so Undo restores it.
@@ -350,8 +369,9 @@ After completing any feature or significant change, perform a self-review:
   and names Jameel Copilot in the user's `Resiliency\DoNotDisableAddinList`
   (`AddinResiliency`), as "Always enable this add-in" would.
 - An answer lists the emails its tools found or read, built in the page from
-  the tool results; a click opens one (`LiveOutlookSurface.OpenMessage`,
-  which resolves only ids Jameel Copilot gave out).
+  the tool results; a click opens one (`WindowsBridge`, then
+  `LiveOutlookSurface.OpenMessage`, which resolves only ids Jameel Copilot
+  gave out).
 - **Compose bookmarks:** Outlook marks the automatic signature (`_MailAutoSig`)
   and the start of the quoted message (`_MailOriginal`) with hidden Word
   bookmarks. They are not documented and no test here can open Outlook: a
