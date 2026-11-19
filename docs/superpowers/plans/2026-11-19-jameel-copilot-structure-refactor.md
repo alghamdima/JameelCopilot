@@ -116,6 +116,7 @@ the guards read every part.
 | --- | --- | --- |
 | Split `LiveOutlookSurface` | `partial` files (see ADR below) | No API change, no constructor change, moves only |
 | Shared controller code | `*Bridge` classes like `RulesBridge` | The pattern the repo already uses and tests |
+| Phase 2 bridge name and seam | `WindowsBridge` over a new `IWindowSurface` (meeting request + email); room choice is a private method tested through `Handle("meeting_open")` | It opens both kinds of window, so "Meetings" was too narrow; testing at the bridge's interface covers the room choice without a new public method on `MeetingProposal` |
 | `WebViewSink`, `InitializeAsync`, `ShowFallback` | Left per pane | 70-80 % alike but differ on purpose; a base class would need hooks for each difference |
 | Tidy, Todos, Day cards | Left in the Inbox controller | Tied to turn state; a bridge would need a wide set of delegates |
 | `chat.js` | Not split now | No JS test runner; splitting touches `index.html`, the csproj and the lock-down tests |
@@ -148,6 +149,15 @@ Decision: A now (owner, 2026-11-19). B stays open if one part keeps growing.
 - "Wrote: ..." audit row: the stub's reason (no tool name) was stale; the
   sink keeps names in `_names`, so `Config.AllWriteTools.Contains(name)` would
   turn it on in both panes. A behaviour change: owner's call, own commit and test.
+- Race (found in Phase 2 review, existed before): `WindowsBridge.Offered` and
+  `RulesBridge.Offered` write their dictionary on a thread-pool thread (after
+  `ConfigureAwait(false)` in `CustomApiChatService`) while `Handle` reads it from
+  the page's message. Fix once in both bridges: a lock.
+- `CustomApiChatService` marks a tool call failed when its output contains
+  `"error"` anywhere (line 426), so a meeting whose subject is "error" opens no
+  window. Check the top-level `error` property instead.
+- A busy room is swapped for a free one, or for Teams, without telling the
+  user (`WindowsBridge.WithRoomFor`). Product decision.
 
 ## Always / Never
 - Always: behaviour unchanged; one phase per commit; guards keep their
@@ -160,7 +170,7 @@ Decision: A now (owner, 2026-11-19). B stays open if one part keeps growing.
 | Phase | Status |
 | --- | --- |
 | 1 Dead code | done: net 59 lines removed; 1256 tests green, 0 warnings |
-| 2 MeetingsBridge | pending |
+| 2 WindowsBridge | done: about 150 duplicated lines gone; 1267 tests green (11 new), 0 warnings; mutations in the room choice and the copy caught |
 | 3 StyleBridge | pending |
 | 4 One RunScript | pending |
 | 5 Chip texts | pending |

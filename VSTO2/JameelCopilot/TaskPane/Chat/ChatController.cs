@@ -36,8 +36,8 @@ namespace JameelCopilot.TaskPane.Chat
         private readonly ExportBridge _exportBridge;
         private readonly PrefsBridge _prefs;
         private readonly ChatsBridge _chats;
-        private readonly Dictionary<string, MeetingProposal> _meetings = new Dictionary<string, MeetingProposal>(StringComparer.Ordinal);
         private readonly RulesBridge _rules;
+        private readonly WindowsBridge _windows;
         private readonly Outlook.Inspector _inspector;
         private readonly Dictionary<string, Draft> _drafts = new Dictionary<string, Draft>(StringComparer.Ordinal);
 
@@ -76,6 +76,7 @@ namespace JameelCopilot.TaskPane.Chat
             _chats = new ChatsBridge(chats, memory, _store, RunScript, scope, title, () => _turnInFlight, null,
                 prompts, () => { if (_isReady && !_isDisposed) PushContextStripFromSurface(); });
             _rules = new RulesBridge(surface, RunScript);
+            _windows = new WindowsBridge(surface, RunScript);
             _inspector = inspector;
         }
 
@@ -173,7 +174,7 @@ namespace JameelCopilot.TaskPane.Chat
                     return;
                 }
 
-                if (_chats.Handle(type, payload) || _rules.Handle(type, payload))
+                if (_chats.Handle(type, payload) || _rules.Handle(type, payload) || _windows.Handle(type, payload))
                 {
                     return;
                 }
@@ -190,14 +191,6 @@ namespace JameelCopilot.TaskPane.Chat
                         break;
                     case "stop":
                         try { _activeCts?.Cancel(); } catch { }
-                        break;
-                    case "meeting_open":
-                        OpenMeeting((string)payload?["call"],
-                            payload?["slot"]?.Type == JTokenType.Integer ? (int)payload["slot"] : -1,
-                            payload?["room_index"]?.Type == JTokenType.Integer ? (int)payload["room_index"] : -1);
-                        break;
-                    case "open_message":
-                        OpenMessage((string)payload?["id"]);
                         break;
                     case "chip_action":
                         if ((string)payload?["id"] == ComposeChips.ReviewChipId) _ = RunReviewAsync();
@@ -677,71 +670,6 @@ namespace JameelCopilot.TaskPane.Chat
             }
         }
 
-        // JSON-encode a string for safe inlining inside an ExecuteScriptAsync
-        // call. Newtonsoft handles quote / backslash / control characters.
-        // A time picked on a meeting card: Outlook's meeting window, filled in, for the user to send.
-        private void OpenMeeting(string callId, int slot, int roomIndex = -1)
-        {
-            var opened = false;
-            try
-            {
-                if (callId != null && _meetings.TryGetValue(callId, out var proposal) && _surface != null)
-                {
-                    var chosenRoom = proposal.Room;
-                    if (roomIndex >= 0 && proposal.RoomOptions != null && roomIndex < proposal.RoomOptions.Count)
-                    {
-                        var opt = proposal.RoomOptions[roomIndex];
-                        chosenRoom = opt.Value;
-                        if (opt.FreeSlots != null && opt.FreeSlots.Count > 0 && !opt.FreeSlots.Contains(slot))
-                        {
-                            var slotFree = (proposal.SlotFreeRoomValues != null && slot >= 0 && slot < proposal.SlotFreeRoomValues.Count)
-                                ? proposal.SlotFreeRoomValues[slot]?.FirstOrDefault()
-                                : null;
-                            chosenRoom = !string.IsNullOrEmpty(slotFree) ? slotFree : "Microsoft Teams Meeting";
-                        }
-                    }
-                    proposal = new MeetingProposal
-                    {
-                        Subject = proposal.Subject,
-                        Attendees = proposal.Attendees,
-                        OptionalAttendees = proposal.OptionalAttendees,
-                        Slots = proposal.Slots,
-                        Agenda = proposal.Agenda,
-                        Room = chosenRoom,
-                        RoomOptions = proposal.RoomOptions,
-                        SlotFreeRoomValues = proposal.SlotFreeRoomValues,
-                    };
-                    opened = _surface.OpenMeetingRequest(proposal, slot);
-                }
-            }
-            catch (Exception ex)
-            {
-                TraceLog.Write("OpenMeeting failed: " + ex.GetType().Name, "Jameel Copilot");
-            }
-            if (!opened)
-            {
-                _ = RunScript("jameelcopilot.appendAuditRow(" + JsString("The meeting request could not be opened.") + ");");
-            }
-        }
-
-        // An email listed under an answer, clicked by the user.
-        private void OpenMessage(string id)
-        {
-            var opened = false;
-            try
-            {
-                opened = _surface != null && _surface.OpenMessage(id);
-            }
-            catch (Exception ex)
-            {
-                TraceLog.Write("OpenMessage failed: " + ex.GetType().Name, "Jameel Copilot");
-            }
-            if (!opened)
-            {
-                _ = RunScript("jameelcopilot.appendAuditRow(" + JsString("That email could not be opened. It may have been moved or deleted.") + ");");
-            }
-        }
-
         private async Task PushPeopleHintsAsync(IReadOnlyList<string> extraAddresses)
         {
             if (_isDisposed || !_isReady || _surface == null) return;
@@ -798,6 +726,8 @@ namespace JameelCopilot.TaskPane.Chat
             }
         }
 
+        // JSON-encode a string for safe inlining inside an ExecuteScriptAsync
+        // call. Newtonsoft handles quote / backslash / control characters.
         private static string JsString(string s)
         {
             return Newtonsoft.Json.JsonConvert.SerializeObject(s ?? "");
@@ -844,11 +774,7 @@ namespace JameelCopilot.TaskPane.Chat
             public override void OnToolCallResult(string callId, bool ok, string summary, string resultJson)
             {
                 _names.TryGetValue(callId ?? "", out var name);
-                if (ok && name == ProposeMeetingTool.ToolName)
-                {
-                    var proposal = MeetingProposal.FromResult(resultJson);
-                    if (proposal != null) _owner._meetings[callId] = proposal;
-                }
+                _owner._windows.Offered(callId, name, ok, resultJson);
                 _owner._rules.Offered(callId, name, ok, resultJson);
                 TraceLog.Write("Sink.OnToolCallResult ok=" + ok + " id=" + callId, "WebViewSink");
                 _ = _owner.RunScript(

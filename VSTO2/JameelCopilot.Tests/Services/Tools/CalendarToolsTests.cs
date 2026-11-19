@@ -276,12 +276,16 @@ namespace JameelCopilot.Tests.Services.Tools
 
             Assert.Contains("meeting.Display(false);", method);
             foreach (var verb in new[] { ".Send(", ".Save(", ".Delete(" }) Assert.DoesNotContain(verb, method);
+            var bridge = File.ReadAllText(RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", "Chat", "WindowsBridge.cs"));
+            Assert.Contains("_meetings.TryGetValue(callId, out var proposal)", bridge);
+            Assert.Contains("MeetingProposal.FromResult(resultJson)", bridge);
             foreach (var controller in new[] { "ChatController.cs", "InboxCopilotController.cs" })
             {
                 var dir = controller.StartsWith("Chat") ? "Chat" : "InboxCopilot";
                 var source = File.ReadAllText(RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", dir, controller));
-                Assert.Contains("_meetings.TryGetValue(callId, out var proposal)", source);
-                Assert.Contains("MeetingProposal.FromResult(resultJson)", source);
+                Assert.Contains("_windows.Handle(type, payload)", source);
+                Assert.Contains("_windows.Offered(callId, name, ok, resultJson)", source);
+                Assert.DoesNotContain("OpenMeetingRequest(", source);   // only the bridge opens it, from a kept proposal
             }
         }
 

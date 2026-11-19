@@ -35,6 +35,21 @@ namespace JameelCopilot.Services.Tools
         CurrentSelectionResult GetCurrentSelection(bool includeFullBodies, int maxItems);
     }
 
+    /// <summary>
+    /// The Outlook windows a card's button opens. Not model tools: only a click
+    /// calls them, and they display a window; nothing is sent or saved.
+    /// </summary>
+    public interface IWindowSurface
+    {
+        bool OpenMeetingRequest(MeetingProposal proposal, int slot);
+
+        /// <summary>
+        /// Opens only an id Jameel Copilot itself gave out this session; any other
+        /// id answers false. The page sends the id, so this is the check.
+        /// </summary>
+        bool OpenMessage(string messageId);
+    }
+
     public sealed class ComposeStateResult
     {
         public string Subject { get; set; }

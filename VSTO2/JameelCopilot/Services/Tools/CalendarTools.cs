@@ -400,6 +400,14 @@ namespace JameelCopilot.Services.Tools
             public IReadOnlyList<int> FreeSlots { get; set; }
         }
 
+        /// <summary>The same proposal with another room; every other field is kept as it is.</summary>
+        public MeetingProposal WithRoom(string room)
+        {
+            var copy = (MeetingProposal)MemberwiseClone();
+            copy.Room = room;
+            return copy;
+        }
+
         /// <summary>A proposal from the tool's result, or null when it is not one.</summary>
         public static MeetingProposal FromResult(string resultJson)
         {

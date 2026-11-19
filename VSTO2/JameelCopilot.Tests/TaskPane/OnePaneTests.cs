@@ -193,10 +193,13 @@ namespace JameelCopilot.Tests.TaskPane
             Assert.Contains(".Display(false)", method);
             foreach (var verb in new[] { ".Send(", ".Delete(", ".Move(", ".Save(" }) Assert.DoesNotContain(verb, method);
 
+            var bridge = Source("TaskPane", "Chat", "WindowsBridge.cs");
+            Assert.Contains("case \"open_message\":", bridge);
+            Assert.Contains("_surface.OpenMessage(id)", bridge);
             foreach (var controller in new[] { Source("TaskPane", "Chat", "ChatController.cs"), Source("TaskPane", "InboxCopilot", "InboxCopilotController.cs") })
             {
-                Assert.Contains("case \"open_message\":", controller);
-                Assert.Contains("_surface.OpenMessage(id)", controller);
+                Assert.Contains("_windows.Handle(type, payload)", controller);
+                Assert.DoesNotContain(".OpenMessage(", controller);   // only the bridge opens an email
             }
             Assert.Contains("listed under your answer", SystemPromptBuilder.Pane("inbox"));
         }
