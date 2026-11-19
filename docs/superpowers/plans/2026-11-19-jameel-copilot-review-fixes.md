@@ -87,12 +87,20 @@ The findings are listed under "Follow-ups" in
 | 15 Exact search pruning | done (decision tested; speed on a large mailbox by hand) |
 
 ## Found while fixing (not yet done)
-- Done for the four write tools (`WriteToolAudit.ParseArgs`): `JObject.Parse`
-  turned "2026-11-19T10:00:00" into "11/19/2026 10:00:00" in a category or a
-  subject. The other tools still use `JObject.Parse`: `ExcelCellCoercer` relies
-  on date tokens to type Excel cells, so changing them is its own piece of work.
+- Done: every tool's arguments are read as written (`ToolArgs.Parse`, in the
+  dispatcher and every tool but the exports, which keep `JObject.Parse` so a
+  date types an Excel cell).
 - Tidy's Undo can reverse an email the user changed after the proposal (read
   it in Outlook, then Apply, then Undo marks it unread). Fixing it needs the
   surface to tell "changed" from "was already so" (a third answer for
   MarkAsRead/FlagMessage, or a read of the current state); deferred: COM code
   no test here reaches, for a rare case Undo itself makes visible.
+- `GetOrgContext`: a partial failure (the manager or reports lookup throws
+  while the user's own entry reads) is still kept for the process; a full
+  failure is tried again every 5 minutes on Outlook's UI thread, which can
+  wait for the RPC timeout while Exchange is offline. Accepted for now.
+- The exact search pruning reads a folder's table twice when it is searched
+  (one row for the check, then the folder) and sorts the kept dates per
+  folder. Cheap next to COM; a running cut-off would save the sort.
+- Speed of the all-mail search without its two early stops (broad newest,
+  To:) is unmeasured on a large mailbox: the deployment checklist times it.
