@@ -358,6 +358,9 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             }
         }
 
+        // Asked when the model used all its tool rounds without an answer: Jameel Copilot's own words, saved as such.
+        private const string SynthesisRequest = "Using the messages and calendar items already found above, write the complete, concise answer to my original request now (in the language of my original message).";
+
         // chipId: a chip the pane runs as a turn (QuickActionChip.TryGetPromptChip); null for what the user typed.
         private async Task StartTurnAsync(string userText, string displayOverride = null, string chipId = null)
         {
@@ -449,7 +452,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                     ctx.UseTools = false;
                     var synth = await _chat.RunTurnAsync(
                         ctx,
-                        "Using the messages and calendar items already found above, write the complete, concise answer to my original request now (in the language of my original message).",
+                        SynthesisRequest,
                         _toolHost,
                         sink,
                         _activeCts.Token);
@@ -465,9 +468,9 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                     {
                         // A chip's prompt is Jameel Copilot's own English: kept as the line the user saw, marked so it is
                         // not taken for the language the user writes in (StructuredAnswers.ReplyLanguage).
-                        var item = chipId != null && i == initialSnapshot.Count && (string)ctx.History[i]["role"] == "user"
-                            ? ChipLine(shownUserText)
-                            : ctx.History[i];
+                        var item = ctx.History[i];
+                        if ((string)item["role"] == "user" && chipId != null && i == initialSnapshot.Count) item = ChipLine(shownUserText);
+                        else if ((string)item["role"] == "user" && (string)item["content"] == SynthesisRequest) item = ChipLine(SynthesisRequest);
                         _store.Append(item);
                     }
                     _chats.Save();

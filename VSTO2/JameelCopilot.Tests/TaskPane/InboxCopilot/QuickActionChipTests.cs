@@ -134,8 +134,8 @@ namespace JameelCopilot.Tests.TaskPane.InboxCopilot
             Assert.DoesNotContain("[\"label\"] ==", controller);   // no chip found by its label
             Assert.Contains("QuickActionChip.TryGetPromptChip(chipId, out var prompt, out var shown)) _ = StartTurnAsync(prompt, shown, chipId);", controller);
             // A chip's turn is saved as the line the user saw, marked as Jameel Copilot's own words.
-            Assert.Contains("var item = chipId != null && i == initialSnapshot.Count && (string)ctx.History[i][\"role\"] == \"user\"", controller);
-            Assert.Contains("? ChipLine(shownUserText)", controller);
+            Assert.Contains("chipId != null && i == initialSnapshot.Count) item = ChipLine(shownUserText);", controller);
+            Assert.Contains("(string)item[\"content\"] == SynthesisRequest) item = ChipLine(SynthesisRequest);", controller);
         }
     }
 }
