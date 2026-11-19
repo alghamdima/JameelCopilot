@@ -68,7 +68,7 @@ namespace JameelCopilot.Services.Tools
                 {
                     TraceLog.Write("AdvancedSearch Start tag=" + tag
                         + " scope_len=" + (scope == null ? 0 : scope.Length)
-                        + " filter=" + (string.IsNullOrEmpty(filter) ? "<none>" : filter)
+                        + " filter_len=" + (filter?.Length ?? 0)
                         + " sub=" + searchSubFolders, "LiveHost");
                 }
                 catch { }

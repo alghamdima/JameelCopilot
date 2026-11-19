@@ -1,4 +1,7 @@
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
 using JameelCopilot.Tests.Helpers;
 using Xunit;
 
@@ -20,6 +23,51 @@ namespace JameelCopilot.Tests.Services
             Assert.DoesNotContain("argsJson.Substring", source);
             Assert.DoesNotContain("\" summary=\" + summary", source);
             Assert.Contains("TraceLog.Write(\"WebMessageReceived: \" + type", source);
+        }
+
+        // A search's filter holds the user's words and the people searched for; the log takes its length only.
+        [Fact]
+        public void NoTraceLine_WritesASearchFilterQueryOrAddress()
+        {
+            var root = Path.GetDirectoryName(RepoFiles.Find("VSTO2", "JameelCopilot", "JameelCopilot.csproj"));
+            var content = new Regex(@"(\b(filter|effectiveFilter|query)|\bargs\.(To|From|Cc|Query|SubjectContains|BodyContains))\b(?!\s*\??\.Length)");
+            var obj = Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar;
+            var leaks = Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories)
+                .Where(f => !f.Contains(obj))
+                .SelectMany(f => TraceStatements(File.ReadAllText(f))
+                    .Where(s => content.IsMatch(s))
+                    .Select(s => Path.GetFileName(f) + ": " + s))
+                .ToList();
+
+            Assert.Empty(leaks);
+        }
+
+        [Fact]
+        public void TheGuard_SeesAFilterInATraceLine()
+        {
+            var lines = TraceStatements("TraceLog.Write(\"start \" + (x ? \"a\" : \"b\")\n + \" filter=\" + filter, \"Host\"); TraceLog.Write(\"n=\" + filter?.Length);").ToList();
+
+            Assert.Equal(2, lines.Count);
+            Assert.Matches(@"\+ filter,", lines[0]);
+            Assert.DoesNotContain("filter=", lines[0]);   // literals are blanked
+            Assert.Contains("filter?.Length", lines[1]);
+        }
+
+        // Each TraceLog.Write(...) call with its string literals blanked, so only the code that builds the line is left.
+        private static IEnumerable<string> TraceStatements(string source)
+        {
+            var code = Regex.Replace(source, "\"(?:[^\"\\\\\\n]|\\\\.)*\"", "\"\"");
+            for (var at = code.IndexOf("TraceLog.Write("); at >= 0; at = code.IndexOf("TraceLog.Write(", at + 1))
+            {
+                var depth = 0;
+                var end = at + "TraceLog.Write".Length;
+                for (; end < code.Length; end++)
+                {
+                    if (code[end] == '(') depth++;
+                    else if (code[end] == ')' && --depth == 0) break;
+                }
+                yield return Regex.Replace(code.Substring(at, end - at + 1), @"\s+", " ");
+            }
         }
     }
 }

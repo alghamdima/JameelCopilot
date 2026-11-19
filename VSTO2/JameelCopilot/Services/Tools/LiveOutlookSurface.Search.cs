@@ -50,7 +50,7 @@ namespace JameelCopilot.Services.Tools
 
                 JameelCopilot.Diagnostics.TraceLog.Write(
                     "SearchMessages primary=AdvancedSearch start scope_paths=" + (scope.ResolvedFolderPaths?.Count ?? 0)
-                    + " sub=" + scope.SearchSubFolders + " filter=" + (string.IsNullOrEmpty(filter) ? "<none>" : filter),
+                    + " sub=" + scope.SearchSubFolders + " filter_len=" + (filter?.Length ?? 0),
                     "LiveOutlookSurface");
 
                 // Step 2: try AdvancedSearch.
@@ -495,7 +495,7 @@ namespace JameelCopilot.Services.Tools
                             "SearchMessages fallback recipient_all_mail_early_stop candidates=" + allInputs.Count
                             + " searched=" + searched
                             + " max_results=" + args.MaxResults
-                            + " recipient=" + args.To,
+                            + " recipient_len=" + (args.To?.Length ?? 0),
                             "LiveOutlookSurface");
                     }
                     catch { }

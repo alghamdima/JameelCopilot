@@ -1,0 +1,73 @@
+# Jameel Copilot: fixes from the refactor reviews
+
+Branch `fix/review-findings`, from `refactor/structure`. Each fix is its own
+commit with a test that fails without it (or, for Outlook-only code, a
+manual check added to `Deploy/README.txt`). `.\tools\Build.ps1 -Test` after
+each fix; `/code-review high` after each batch.
+
+The findings are listed under "Follow-ups" in
+`2026-11-19-jameel-copilot-structure-refactor.md`.
+
+## Batches
+
+### Batch 1: what the service records and reports
+1. Trace log: no DASL filter, search terms or recipient
+   (`LiveOutlookSurface.Search.cs`, `LiveAdvancedSearchHost.cs`). A guard
+   over every add-in file keeps tool arguments out of `TraceLog.Write`.
+2. A tool call fails only when its output has a top-level `error` property,
+   not when the text "error" appears anywhere (`CustomApiChatService.DispatchAsync`).
+3. "Wrote: <summary>" row in both panes after a write tool succeeds
+   (`Config.AllWriteTools`), shared through the sinks.
+
+### Batch 2: the bridges
+4. `WindowsBridge` and `RulesBridge`: the kept proposals are locked
+   (written from the service's thread, read from the page's message).
+5. Busy room: the swap stays, and a line in the chat names the room picked
+   and the one used (or Teams). Owner, 2026-11-19.
+6. Learn my style: runs as a turn (the composer is busy, Stop cancels it,
+   closing the pane cancels it); an answer cut at the length limit is not
+   offered as a note; with no Outlook surface it says the feature is not
+   available, not "finish the active request".
+
+### Batch 3: the Inbox chips
+7. Summarize, Translate, Schedule, Prepare for my next meeting and Summarize
+   attachment become `chip_action` chips with ids (like the card chips), so
+   a typed message is never taken for a chip. Their prompts and shown lines
+   live in `QuickActionChip`; the controller's label rewrite and the dead
+   `isScheduleChip` branch go.
+8. The summarize and attachment instructions move from the controller into
+   `Services/EmailSummary.cs` (as `DraftCoaching`, `InboxTidy`), with tests.
+
+### Batch 4: the Outlook surface
+9. `CreateDraft` on a reply puts the text above the quoted thread (HTML:
+   inserted after `<body>` through `ComposeDocument`), instead of replacing
+   the body.
+10. Teams link: the decision (wait, click once, stop) is a pure, tested
+    function; the click's real result is used; with no window caption
+    nothing is clicked; when Outlook took the Teams provider, wait for the
+    link before any click.
+11. `GetOrgContext`: a failed lookup is retried after 5 minutes instead of
+    cached for the whole process.
+12. `IsTechDivision`: "it" matches as a word ("Credit Analyst" is not IT).
+13. Calendar: moved occurrences of a repeating meeting (its exceptions) are
+    listed, and one that started the day before is found.
+14. `GetCachedOrFetchRoomGrid`: `? DateTime.Today : DateTime.Today` becomes
+    `DateTime.Today` (no behaviour change; `IsFree` already answers
+    "unknown" before the grid).
+
+### Batch 5: the all-mail search
+15. Early stop made exact: before each remaining folder, read its newest
+    message date; skip it only when it cannot beat the results kept.
+    Owner, 2026-11-19.
+
+## Always / Never
+- Always: CLAUDE.md rules; COM through the marshaller; no mail content in
+  the trace log; Outlook-only behaviour gets a manual check in
+  `Deploy/README.txt`.
+- Never: send, save-and-send or delete anything; new network destinations;
+  prompt changes beyond moving the two summarize texts.
+
+## Progress
+| Fix | Status |
+| --- | --- |
+| 1 Trace log | done |
