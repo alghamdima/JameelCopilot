@@ -52,7 +52,9 @@ namespace JameelCopilot.Tests.TaskPane.Chat
             Assert.Contains("jameelcopilot.onExportError", scripts[0]);
             Assert.Contains("msg_2", scripts[0]);
             Assert.Contains("pdf_render_failed", scripts[0]);
-            Assert.Contains("boom", scripts[0]);
+            // The exception's text can hold a path: the card says ApiErrors' words.
+            Assert.DoesNotContain("boom", scripts[0]);
+            Assert.Contains(JameelCopilot.Services.ApiErrors.ExportFailed, scripts[0]);
         }
 
         // The path that was checked is the path that is opened.

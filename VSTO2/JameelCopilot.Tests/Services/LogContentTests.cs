@@ -53,9 +53,12 @@ namespace JameelCopilot.Tests.Services
         public void TheTools_LogErrorCodes_NotErrorText()
         {
             var tools = Path.GetDirectoryName(RepoFiles.Find("VSTO2", "JameelCopilot", "Services", "Tools", "IOutlookTool.cs"));
+            var exports = Path.GetDirectoryName(RepoFiles.Find("VSTO2", "JameelCopilot", "Services", "Export", "PdfRenderer.cs"));
             var panes = Path.GetDirectoryName(RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", "AITaskPane.cs"));
-            var texts = Directory.GetFiles(tools, "*.cs").Concat(Directory.GetFiles(panes, "*.cs", SearchOption.AllDirectories))
-                .SelectMany(f => TraceStatements(File.ReadAllText(f)).Where(s => s.Contains(".Message")).Select(s => Path.GetFileName(f) + ": " + s))
+            // .Message, or the whole exception ("+ ex"), whose text starts with its message.
+            var whole = new Regex(@"\+\s*ex\b(?!\s*\.)");
+            var texts = Directory.GetFiles(tools, "*.cs").Concat(Directory.GetFiles(exports, "*.cs")).Concat(Directory.GetFiles(panes, "*.cs", SearchOption.AllDirectories))
+                .SelectMany(f => TraceStatements(File.ReadAllText(f)).Where(s => s.Contains(".Message") || whole.IsMatch(s)).Select(s => Path.GetFileName(f) + ": " + s))
                 .ToList();
 
             Assert.Empty(texts);
@@ -71,7 +74,8 @@ namespace JameelCopilot.Tests.Services
                 .ToList();
 
             Assert.Empty(shown);
-            Assert.Equal("Jameel Copilot ran into a problem. Try again.", JameelCopilot.Services.ApiErrors.Unexpected);
+            // Stronger: no exception's text is handled in the panes at all (labels, export cards, bubbles).
+            Assert.Empty(Directory.GetFiles(panes, "*.cs", SearchOption.AllDirectories).Where(f => File.ReadAllText(f).Contains("ex.Message")));
         }
 
         [Fact]

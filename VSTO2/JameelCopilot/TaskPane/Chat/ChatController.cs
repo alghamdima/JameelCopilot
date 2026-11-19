@@ -115,9 +115,9 @@ namespace JameelCopilot.TaskPane.Chat
             }
             catch (Exception ex)
             {
-                TraceLog.Write("InitializeAsync EXCEPTION: " + ex, "ChatController");
+                TraceLog.Write("InitializeAsync EXCEPTION: " + TraceLog.Failure(ex), "ChatController");
                 System.Diagnostics.Debug.WriteLine("ChatController.InitializeAsync: " + ex);
-                ShowFallback("WebView2 failed to initialize: " + ex.Message);
+                ShowFallback(ApiErrors.PaneFailed);
             }
         }
 
@@ -157,7 +157,7 @@ namespace JameelCopilot.TaskPane.Chat
             }
             catch (Exception ex)
             {
-                TraceLog.Write("OnWebMessageReceived EXCEPTION: " + ex, "ChatController");
+                TraceLog.Write("OnWebMessageReceived EXCEPTION: " + TraceLog.Failure(ex), "ChatController");
                 System.Diagnostics.Debug.WriteLine("ChatController bridge parse error: " + ex);
             }
         }
@@ -221,7 +221,7 @@ namespace JameelCopilot.TaskPane.Chat
             }
             catch (Exception ex)
             {
-                TraceLog.Write("HandleHostMessageAsync EXCEPTION: " + ex, "ChatController");
+                TraceLog.Write("HandleHostMessageAsync EXCEPTION: " + TraceLog.Failure(ex), "ChatController");
             }
         }
 
@@ -263,7 +263,7 @@ namespace JameelCopilot.TaskPane.Chat
             }
             catch (Exception ex)
             {
-                TraceLog.Write("PushContextStrip EXCEPTION: " + ex, "ChatController");
+                TraceLog.Write("PushContextStrip EXCEPTION: " + TraceLog.Failure(ex), "ChatController");
                 System.Diagnostics.Debug.WriteLine("PushContextStrip error: " + ex);
             }
         }
@@ -332,7 +332,8 @@ namespace JameelCopilot.TaskPane.Chat
             }
             catch (Exception ex)
             {
-                TraceLog.Write("StartTurnAsync failed: " + TraceLog.Code(ex), "ChatController");
+                TraceLog.Write("StartTurnAsync failed: " + TraceLog.Failure(ex), "ChatController");
+                await RunScript("jameelcopilot.finalizeAssistantMessage(" + JsString(assistantId) + ", {error:true});");
                 await RunScript("jameelcopilot.showError(" + JsString(ApiErrors.Unexpected) + ");");
             }
             finally
@@ -692,7 +693,7 @@ namespace JameelCopilot.TaskPane.Chat
                 _ = _owner.RunScript(
                     "jameelcopilot.updateToolCallCard(" +
                     JsString(callId) + ", " + (ok ? "true" : "false") + ", " +
-                    JsString(summary) + ", " + JsString(resultJson) + ");");
+                    JsString(summary) + ", " + JsString(PageToolResult.For(name, ok, resultJson)) + ");");
             }
             public override void OnMailboxChanged(string line)
             {

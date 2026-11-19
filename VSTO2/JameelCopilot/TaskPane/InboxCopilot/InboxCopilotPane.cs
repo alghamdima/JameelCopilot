@@ -69,7 +69,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 }
                 catch (Exception ex)
                 {
-                    TraceLog.Write("surface/toolHost error: " + ex, "InboxCopilotPane");
+                    TraceLog.Write("surface/toolHost error: " + TraceLog.Failure(ex), "InboxCopilotPane");
                 }
 
                 try
@@ -99,7 +99,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 }
                 catch (Exception ex)
                 {
-                    TraceLog.Write("Controller construction error: " + ex, "InboxCopilotPane");
+                    TraceLog.Write("Controller construction error: " + TraceLog.Failure(ex), "InboxCopilotPane");
                 }
             }
         }

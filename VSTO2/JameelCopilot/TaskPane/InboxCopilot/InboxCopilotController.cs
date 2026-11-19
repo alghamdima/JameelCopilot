@@ -104,8 +104,8 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             }
             catch (Exception ex)
             {
-                TraceLog.Write("InitializeAsync EXCEPTION: " + ex, "InboxCopilot");
-                ShowFallback("WebView2 failed to initialize: " + ex.Message);
+                TraceLog.Write("InitializeAsync EXCEPTION: " + TraceLog.Failure(ex), "InboxCopilot");
+                ShowFallback(ApiErrors.PaneFailed);
             }
         }
 
@@ -173,7 +173,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             }
             catch (Exception ex)
             {
-                TraceLog.Write("OnWebMessageReceived EXCEPTION: " + ex, "InboxCopilot");
+                TraceLog.Write("OnWebMessageReceived EXCEPTION: " + TraceLog.Failure(ex), "InboxCopilot");
             }
         }
 
@@ -245,7 +245,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             }
             catch (Exception ex)
             {
-                TraceLog.Write("HandleHostMessageAsync EXCEPTION: " + ex, "InboxCopilot");
+                TraceLog.Write("HandleHostMessageAsync EXCEPTION: " + TraceLog.Failure(ex), "InboxCopilot");
             }
         }
 
@@ -399,14 +399,10 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             {
                 await RunScript("jameelcopilot.finalizeAssistantMessage(" + JsString(assistantId) + ", {stopped:true});");
             }
-            catch (System.Runtime.InteropServices.COMException ex)
+            catch (Exception ex)   // Outlook's COM errors too: the answer ends as failed, never as an empty one
             {
-                TraceLog.Write("StartTurnAsync COMException: " + TraceLog.Code(ex), "InboxCopilot");
-                await RunScript("jameelcopilot.finalizeAssistantMessage(" + JsString(assistantId) + ", {});");
-            }
-            catch (Exception ex)
-            {
-                TraceLog.Write("StartTurnAsync failed: " + TraceLog.Code(ex), "InboxCopilot");
+                TraceLog.Write("StartTurnAsync failed: " + TraceLog.Failure(ex), "InboxCopilot");
+                await RunScript("jameelcopilot.finalizeAssistantMessage(" + JsString(assistantId) + ", {error:true});");
                 await RunScript("jameelcopilot.showError(" + JsString(ApiErrors.Unexpected) + ");");
             }
             finally
@@ -911,7 +907,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 TraceLog.Write("Sink.OnToolCallResult ok=" + ok + " resultLen=" + (resultJson?.Length ?? 0), "WebViewSink");
                 _ = _owner.RunScript("jameelcopilot.updateToolCallCard(" +
                     JsString(callId) + ", " + (ok ? "true" : "false") + ", " +
-                    JsString(summary) + ", " + JsString(resultJson) + ");");
+                    JsString(summary) + ", " + JsString(PageToolResult.For(name, ok, resultJson)) + ");");
             }
             public override void OnMailboxChanged(string line)
             {

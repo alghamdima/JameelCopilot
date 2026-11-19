@@ -16,6 +16,37 @@ namespace JameelCopilot.Tests.Services
             Assert.Equal("Jameel Copilot is not configured. Contact IT.", ApiErrors.NotConfigured);
         }
 
+        // What the user reads when something other than the AI service fails: never an exception's text.
+        [Fact]
+        public void OtherFailures_Copy()
+        {
+            Assert.Equal("Jameel Copilot ran into a problem. Try again.", ApiErrors.Unexpected);
+            Assert.Equal("The export could not be made. Try again.", ApiErrors.ExportFailed);
+            Assert.Equal("The file could not be opened.", ApiErrors.OpenFileFailed);
+            Assert.Equal("The folder could not be shown.", ApiErrors.RevealFailed);
+            Assert.Equal("This step could not be completed.", ApiErrors.StepFailed);
+            Assert.Equal("Jameel Copilot could not start its pane. Restart Outlook, and contact IT if it happens again.", ApiErrors.PaneFailed);
+        }
+
+        // The page gets a failed tool's code with ApiErrors' text; the model keeps the tool's own words.
+        [Theory]
+        [InlineData("outlook_export_pdf", "{\"error\":{\"code\":\"pdf_render_failed\",\"message\":\"Access to C:\\\\Users\\\\x\\\\a.pdf denied\"}}", "{\"error\":{\"code\":\"pdf_render_failed\",\"message\":\"The export could not be made. Try again.\"}}")]
+        [InlineData("outlook_read_message", "{\"error\":{\"code\":\"InvalidOperationException\",\"message\":\"Object reference not set\"}}", "{\"error\":{\"code\":\"InvalidOperationException\",\"message\":\"This step could not be completed.\"}}")]
+        [InlineData("outlook_read_message", "{\"error\":\"busy\"}", "{\"error\":{\"code\":\"failed\",\"message\":\"This step could not be completed.\"}}")]
+        public void AFailedToolResult_ReachesThePageWithoutItsMessage(string tool, string result, string page)
+        {
+            Assert.Equal(page, JameelCopilot.TaskPane.Chat.PageToolResult.For(tool, false, result));
+        }
+
+        [Theory]
+        [InlineData(true, "{\"subject\":\"error\"}")]
+        [InlineData(false, "{\"subject\":\"error\"}")]   // not a failure's shape: passed as it is
+        [InlineData(true, "{\"error\":{\"code\":\"x\"}}")]
+        public void OtherResults_ReachThePageAsTheyAre(bool ok, string result)
+        {
+            Assert.Equal(result, JameelCopilot.TaskPane.Chat.PageToolResult.For("outlook_read_message", ok, result));
+        }
+
         [Theory]
         [InlineData(HttpStatusCode.Unauthorized)]
         [InlineData(HttpStatusCode.Forbidden)]

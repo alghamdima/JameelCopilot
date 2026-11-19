@@ -66,6 +66,10 @@ namespace JameelCopilot.Diagnostics
         public static string Code(Exception ex) =>
             ex == null ? "" : ex.GetType().Name + " 0x" + ex.HResult.ToString("X8", System.Globalization.CultureInfo.InvariantCulture);
 
+        /// <summary>An unexpected exception for the log: <see cref="Code"/> and where it was thrown (method names), never its message.</summary>
+        public static string Failure(Exception ex) =>
+            ex == null ? "" : Code(ex) + Environment.NewLine + ex.StackTrace;
+
         public static void Write(string message, string source = "")
         {
             if (_logPath == null) return;

@@ -20,8 +20,16 @@ Verified when: build and tests green; no `showError(` in `TaskPane` takes
 `ex.Message`; a guard holds it.
 - `ApiErrors.Unexpected` (wording: Decision log). Both `StartTurnAsync`
   catches log `TraceLog.Code(ex)` and show it.
-- Files: `Services/ApiErrors.cs`, `TaskPane/Chat/ChatController.cs`,
-  `TaskPane/InboxCopilot/InboxCopilotController.cs`, `LogContentTests` or
+- Widened after its review (2026-11-20): every path an error takes to the
+  user, not only `showError`: export errors (`ExportBridge` posted
+  `ex.Message` as the card's detail), a failed tool's message that the page
+  shows for a PDF (the page gets a copy with a fixed message; the model keeps
+  its own), the WebView2 fallback label, and the turn's bubble, which a
+  failure now ends as failed (the COM branch ended it as a plain answer, the
+  generic one not at all). `PdfRenderer`'s trace lines take `TraceLog.Code`.
+  All on the host side; `chat.js` is untouched.
+- Files: `Services/ApiErrors.cs`, both controllers, `TaskPane/Chat/ExportBridge.cs`,
+  a page copy of a tool result, `Services/Export/PdfRenderer.cs`, `LogContentTests`,
   `ApiErrorsTests`.
 - Blocked by: none.
 
@@ -78,7 +86,7 @@ still reach the running turn.
 ## Progress
 | Phase | Status |
 | --- | --- |
-| 1 Errors from ApiErrors | done: 1372 green; the guard failed on exactly the two catches before the fix |
+| 1 Errors from ApiErrors | done, widened after review: every path to the user, and the log; 1379 green |
 | 2 Inbox by feature | pending |
 | 3 Compose by feature | pending |
 | 4 One turn gate | pending |

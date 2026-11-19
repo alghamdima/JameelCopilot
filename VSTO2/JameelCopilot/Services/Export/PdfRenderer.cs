@@ -330,7 +330,7 @@ namespace JameelCopilot.Services.Export
                     }
                     catch (Exception ex)
                     {
-                        TraceLog.Write("StopNavigation invoke failed: " + ex.Message, LogSource);
+                        TraceLog.Write("StopNavigation invoke failed: " + TraceLog.Code(ex), LogSource);
                     }
                 });
 
@@ -345,7 +345,7 @@ namespace JameelCopilot.Services.Export
             }
             catch (Exception ex)
             {
-                TraceLog.Write("StopNavigation failed: " + ex.Message, LogSource);
+                TraceLog.Write("StopNavigation failed: " + TraceLog.Code(ex), LogSource);
             }
         }
 
@@ -379,7 +379,7 @@ namespace JameelCopilot.Services.Export
             }
             catch (Exception ex)
             {
-                TraceLog.Write("Delete canceled PDF failed: " + ex.Message, LogSource);
+                TraceLog.Write("Delete canceled PDF failed: " + TraceLog.Code(ex), LogSource);
             }
         }
 
@@ -405,7 +405,7 @@ namespace JameelCopilot.Services.Export
             }
             catch (Exception ex)
             {
-                TraceLog.Write("Dispose failed: " + ex.Message, LogSource);
+                TraceLog.Write("Dispose failed: " + TraceLog.Code(ex), LogSource);
             }
             finally
             {

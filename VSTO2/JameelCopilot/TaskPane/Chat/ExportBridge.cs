@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using JameelCopilot.Diagnostics;
+using JameelCopilot.Services;
 using JameelCopilot.Services.Export;
 using JameelCopilot.Services.Tools;
 
@@ -79,12 +80,14 @@ namespace JameelCopilot.TaskPane.Chat
             }
             catch (ExportException ex)
             {
-                await PostErrorAsync(messageId, ex.Code, ex.Message).ConfigureAwait(false);
+                // The code says what failed; the message may hold a path, so the user reads ApiErrors' text.
+                TraceLog.Write("ExportPdfAsync failed: " + ex.Code, "ExportBridge");
+                await PostErrorAsync(messageId, ex.Code, ApiErrors.ExportFailed).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 TraceLog.Write("ExportPdfAsync error: " + TraceLog.Code(ex), "ExportBridge");
-                await PostErrorAsync(messageId, "pdf_render_failed", ex.Message).ConfigureAwait(false);
+                await PostErrorAsync(messageId, "pdf_render_failed", ApiErrors.ExportFailed).ConfigureAwait(false);
             }
         }
 
@@ -101,7 +104,7 @@ namespace JameelCopilot.TaskPane.Chat
             catch (Exception ex)
             {
                 TraceLog.Write("OpenFileAsync error: " + TraceLog.Code(ex), "ExportBridge");
-                await PostErrorAsync(messageId, "open_file_failed", ex.Message).ConfigureAwait(false);
+                await PostErrorAsync(messageId, "open_file_failed", ApiErrors.OpenFileFailed).ConfigureAwait(false);
             }
         }
 
@@ -117,7 +120,7 @@ namespace JameelCopilot.TaskPane.Chat
             catch (Exception ex)
             {
                 TraceLog.Write("RevealInExplorerAsync error: " + TraceLog.Code(ex), "ExportBridge");
-                await PostErrorAsync(messageId, "reveal_in_explorer_failed", ex.Message).ConfigureAwait(false);
+                await PostErrorAsync(messageId, "reveal_in_explorer_failed", ApiErrors.RevealFailed).ConfigureAwait(false);
             }
         }
 
