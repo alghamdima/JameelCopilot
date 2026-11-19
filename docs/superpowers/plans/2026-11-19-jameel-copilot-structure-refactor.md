@@ -163,6 +163,18 @@ Decision: A now (owner, 2026-11-19). B stays open if one part keeps growing.
   the request is not marked as a running turn, so a chat turn can overlap it;
   it runs with `CancellationToken.None`, so Stop and closing the pane do not
   cancel it; with no surface it says "Finish the active request first."
+- Inbox chips known by their text (found in Phase 5 review, existed before):
+  a typed message that begins like a chip is taken over by it ("...into
+  French" is translated by letter ratio; "Help me schedule a meeting about the
+  selected email with Sara" shows a blank setup card). Moving Summarize,
+  Translate, Attachment and Prep to `chip_action` ids, as the card chips are,
+  removes both. The Schedule chip is already turned into `schedule_setup` by
+  label in `PushContextStripAndChips`; the attachment chip is built in the
+  controller, not in `QuickActionChip`.
+- `StartTurnAsync` (Inbox): `isScheduleChip ? "Schedule a meeting for this
+  email."` never runs (the function returned already); the summarize and
+  attachment path writes rules into `SystemInstructions` directly, against the
+  `SystemPromptBuilder` rule in CLAUDE.md.
 
 ## Always / Never
 - Always: behaviour unchanged; one phase per commit; guards keep their
@@ -178,6 +190,6 @@ Decision: A now (owner, 2026-11-19). B stays open if one part keeps growing.
 | 2 WindowsBridge | done: about 150 duplicated lines gone; 1267 tests green (11 new), 0 warnings; mutations in the room choice and the copy caught |
 | 3 StyleBridge | done: `RunLearnStyleAsync` once, over a new `IStyleSurface`; 1273 tests green (6 new, it had none), 0 warnings; mutation in the busy check caught |
 | 4 One RunScript | done: `WebViewScripts.RunAsync`; 1273 tests green, 0 warnings. No test reaches it (needs Outlook's `Globals.ThisAddIn`): a move, checked by the pane in Outlook |
-| 5 Chip texts | pending |
+| 5 Chip texts | done: the five prompt starts are constants in `QuickActionChip`, still matched by `StartsWith`; 1278 tests green (5 new), 0 warnings |
 | 6 Surface partials | pending |
 | 7 Docs | pending |

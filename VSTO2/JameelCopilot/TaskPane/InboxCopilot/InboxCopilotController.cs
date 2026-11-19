@@ -336,7 +336,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                         eChips.Insert(Math.Min(2, eChips.Count), new JObject(
                             new JProperty("label", "Summarize attachment"),
                             new JProperty("mode", "send"),
-                            new JProperty("prompt", "Summarize the attached file(s) on the selected email concisely, highlighting key figures, decisions, and action items.")));
+                            new JProperty("prompt", QuickActionChip.AttachmentStart + " concisely, highlighting key figures, decisions, and action items.")));
                     }
                     eChips.Insert(Math.Min(1, eChips.Count), new JObject(
                         new JProperty("label", "\u2713 Approve"),
@@ -381,10 +381,10 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             _turnInFlight = true;
             _activeCts = new CancellationTokenSource();
 
-            var isTranslateChip = userText.StartsWith("Translate the main message body of the selected email", StringComparison.Ordinal);
-            var isSummarizeChip = userText.StartsWith("Summarize the selected message and the rest of its conversation thread.", StringComparison.Ordinal);
-            var isAttachmentChip = userText.StartsWith("Summarize the attached file(s) on the selected email", StringComparison.Ordinal);
-            var isScheduleChip = userText.StartsWith("Help me schedule a meeting about the selected email", StringComparison.Ordinal);
+            var isTranslateChip = userText.StartsWith(QuickActionChip.TranslateStart, StringComparison.Ordinal);
+            var isSummarizeChip = userText.StartsWith(QuickActionChip.SummarizeStart, StringComparison.Ordinal);
+            var isAttachmentChip = userText.StartsWith(QuickActionChip.AttachmentStart, StringComparison.Ordinal);
+            var isScheduleChip = userText.StartsWith(QuickActionChip.ScheduleStart, StringComparison.Ordinal);
             if (isScheduleChip)
             {
                 _turnInFlight = false;
@@ -393,7 +393,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 _ = ShowScheduleSetupCardAsync();
                 return;
             }
-            var isPrepMeetingChip = userText.StartsWith("Find my next upcoming meeting in my calendar today or tomorrow.", StringComparison.Ordinal);
+            var isPrepMeetingChip = userText.StartsWith(QuickActionChip.PrepMeetingStart, StringComparison.Ordinal);
             var shownUserText = !string.IsNullOrEmpty(displayOverride) ? displayOverride
                 : isTranslateChip ? "Translate the selected email."
                 : isSummarizeChip ? "Summarize this email."

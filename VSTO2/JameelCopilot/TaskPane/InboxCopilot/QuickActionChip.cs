@@ -42,6 +42,14 @@ namespace JameelCopilot.TaskPane.InboxCopilot
         public string Id { get; set; }
         public bool Primary { get; set; }
 
+        // InboxCopilotController.StartTurnAsync knows these chips by how their prompt
+        // begins, and a typed message that begins the same way is treated alike.
+        internal const string SummarizeStart = "Summarize the selected message and the rest of its conversation thread.";
+        internal const string TranslateStart = "Translate the main message body of the selected email";
+        internal const string ScheduleStart = "Help me schedule a meeting about the selected email";
+        internal const string PrepMeetingStart = "Find my next upcoming meeting in my calendar today or tomorrow.";
+        internal const string AttachmentStart = "Summarize the attached file(s) on the selected email";
+
         /// <summary>
         /// The chips for what is selected, in groups: the selected email (or
         /// emails), the mailbox, and the reports that used to have a pane of
@@ -54,10 +62,10 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             {
                 groups.Add(new QuickActionGroup("This email",
                     new QuickActionChip { Label = "Draft a reply", Mode = "action", Id = ReplyChipId, Primary = true },
-                    Send("Summarize", "Summarize the selected message and the rest of its conversation thread."),
+                    Send("Summarize", SummarizeStart),
                     new QuickActionChip { Label = "Action items", Mode = "action", Id = TodosChipId },
-                    Send("Translate", "Translate the main message body of the selected email (ignore classification footers and signatures): into English if the main body is written in Arabic, into Arabic if the main body is written in any other language. Give the translation only, and keep names, numbers and dates as they are."),
-                    Send("Schedule a meeting", "Help me schedule a meeting about the selected email (default 1 hour, excluding 12:30-13:30 break; To/sender as Required and any CC as Optional). Before checking calendars, briefly confirm with me: 1) duration (1 hour default) and room vs Microsoft Teams, and 2) if there are CC recipients on the email, whether to check their calendar availability too or keep them Optional without checking their calendars.")));
+                    Send("Translate", TranslateStart + " (ignore classification footers and signatures): into English if the main body is written in Arabic, into Arabic if the main body is written in any other language. Give the translation only, and keep names, numbers and dates as they are."),
+                    Send("Schedule a meeting", ScheduleStart + " (default 1 hour, excluding 12:30-13:30 break; To/sender as Required and any CC as Optional). Before checking calendars, briefly confirm with me: 1) duration (1 hour default) and room vs Microsoft Teams, and 2) if there are CC recipients on the email, whether to check their calendar availability too or keep them Optional without checking their calendars.")));
             }
             else if (selectionCount >= 2)
             {
@@ -74,7 +82,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 Send("Unread", "Summarize all my unread messages. Group by sender or topic. Be concise."),
                 Send("Today", "Show me everything I received today, grouped by sender. Highlight anything that looks urgent."),
                 Send("Today's agenda", "List my meetings today in order from my calendar: time, subject, who, where. Point out clashes and gaps longer than an hour."),
-                Send("Prepare for my next meeting", "Find my next upcoming meeting in my calendar today or tomorrow. Run at most 2 targeted searches in my recent mail of the last 30 days using distinctive subject words or the organizer's name, read the top 3 to 5 most relevant messages, and immediately brief me: what it is about, what was agreed, what is still open, and what I should prepare.")));
+                Send("Prepare for my next meeting", PrepMeetingStart + " Run at most 2 targeted searches in my recent mail of the last 30 days using distinctive subject words or the organizer's name, read the top 3 to 5 most relevant messages, and immediately brief me: what it is about, what was agreed, what is still open, and what I should prepare.")));
 
             groups.Add(new QuickActionGroup("Reports",
                 Report("Week digest", "Summarize what came into my Inbox over the past 7 days. Group by sender or topic. Highlight urgent items and emails I'm directly addressed in."),

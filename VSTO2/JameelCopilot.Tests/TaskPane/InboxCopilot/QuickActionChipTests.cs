@@ -98,5 +98,29 @@ namespace JameelCopilot.Tests.TaskPane.InboxCopilot
             Assert.Null(json[0]["chips"][1]["id"]);
             Assert.Equal("fill", (string)json[2]["chips"][2]["mode"]);
         }
+
+        // The Inbox pane knows these chips by how their prompt begins; a chip whose text drifted would lose its handling.
+        [Theory]
+        [InlineData(1, "This email", "Summarize", QuickActionChip.SummarizeStart)]
+        [InlineData(1, "This email", "Translate", QuickActionChip.TranslateStart)]
+        [InlineData(1, "This email", "Schedule a meeting", QuickActionChip.ScheduleStart)]
+        [InlineData(0, "My mailbox", "Prepare for my next meeting", QuickActionChip.PrepMeetingStart)]
+        public void TheChipsThePaneHandles_BeginWithTheirKnownStart(int selected, string group, string label, string start)
+        {
+            var chip = QuickActionChip.Groups(selected).Single(g => g.Title == group).Chips.Single(c => c.Label == label);
+
+            Assert.Equal("send", chip.Mode);
+            Assert.StartsWith(start, chip.Prompt, System.StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void ThePane_MatchesNoChipTextOfItsOwn()
+        {
+            var controller = System.IO.File.ReadAllText(JameelCopilot.Tests.Helpers.RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", "InboxCopilot", "InboxCopilotController.cs"));
+
+            Assert.DoesNotContain("userText.StartsWith(\"", controller);
+            foreach (var start in new[] { QuickActionChip.SummarizeStart, QuickActionChip.TranslateStart, QuickActionChip.ScheduleStart, QuickActionChip.PrepMeetingStart, QuickActionChip.AttachmentStart })
+                Assert.DoesNotContain(start, controller);
+        }
     }
 }
