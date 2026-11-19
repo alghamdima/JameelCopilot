@@ -407,6 +407,7 @@ namespace JameelCopilot.Services.Tools
             catch (OperationCanceledException) { throw; }
 
             var searched = 0;
+            var pruned = 0;
             bool hasBodyFilter = !string.IsNullOrEmpty(args.Query) || !string.IsNullOrEmpty(args.BodyContains);
             string fastMetaFilter = filter;
             if (hasBodyFilter)
@@ -436,6 +437,23 @@ namespace JameelCopilot.Services.Tools
                 // Try indexed metadata (Subject/From/To) on the Table API first; for primary folders
                 // with 0 subject hits on current_folder scope, use async Application.AdvancedSearch!
                 string effectiveFilter = hasBodyFilter ? fastMetaFilter : filter;
+
+                // Newest first over all mail: once enough results are kept, a folder whose newest matching
+                // mail is older than the last one wanted cannot add to them. One row read instead of the
+                // folder (owner, 2026-11-19); a folder with newer mail, rule-filed say, is still searched.
+                if (searchAllMail && args.MaxResults > 0 && args.MaxResults < int.MaxValue
+                    && SearchFallbackBudget.DescendingForSortOrder(args.SortOrder) && allInputs.Count >= args.MaxResults)
+                {
+                    DateTimeOffset? newest;
+                    try { newest = _marshaller.RunAsync(() => NewestReceived(folder, effectiveFilter), ct).GetAwaiter().GetResult(); }
+                    catch (OperationCanceledException) { throw; }
+                    if (SearchFallbackBudget.CanSkipFolder(allInputs.Select(i => i.ReceivedAt).ToList(), args.MaxResults, newest))
+                    {
+                        pruned++;
+                        try { _marshaller.YieldAsync(ct).GetAwaiter().GetResult(); } catch (OperationCanceledException) { throw; }
+                        continue;
+                    }
+                }
 
                 List<MessageProjectionInput> folderInputs = null;
                 if (hasBodyFilter && !searchAllMail && _runner != null)
@@ -479,14 +497,6 @@ namespace JameelCopilot.Services.Tools
                 // blocks the UI thread for the whole folder; without this the mail
                 // client freezes until the walk ends.
                 try { _marshaller.YieldAsync(ct).GetAwaiter().GetResult(); } catch (OperationCanceledException) { throw; }
-                if (searchAllMail && args.MaxResults > 0 && args.MaxResults < int.MaxValue
-                    && SearchFallbackBudget.DescendingForSortOrder(args.SortOrder)
-                    && allInputs.Count >= args.MaxResults && searched >= 2)
-                {
-                    earlyStop = searched < folders.Count;
-                    break;
-                }
-
                 if (SearchFallbackBudget.ShouldStopRecipientAllMailScan(args, scopeMode, allInputs.Count))
                 {
                     try
@@ -521,6 +531,7 @@ namespace JameelCopilot.Services.Tools
             }
 
             var projected = ProjectWithYieldedSnippets(allInputs, args, ct);
+            try { JameelCopilot.Diagnostics.TraceLog.Write("SearchMessages fallback folders=" + folders.Count + " searched=" + searched + " pruned=" + pruned, "LiveOutlookSurface"); } catch { }
             if (earlyStop) projected.Truncated = true;
             return projected;
         }
@@ -747,6 +758,28 @@ namespace JameelCopilot.Services.Tools
                 FolderDefaultItemTypeIsMail = folderIsMail,
                 SnippetFactory = snippetFactory,
             };
+        }
+
+        // The newest received time of a folder's items that match the filter: one row read. Null when none
+        // matches or the search leaves the folder out; MaxValue when Outlook cannot say, so it is searched.
+        private DateTimeOffset? NewestReceived(Outlook.MAPIFolder folder, string filter)
+        {
+            if (folder == null) return null;
+            try
+            {
+                string name = "";
+                bool isMail = true;
+                try { name = folder.Name ?? ""; } catch (COMException) { }
+                try { isMail = folder.DefaultItemType == Outlook.OlItemType.olMailItem; } catch (COMException) { }
+                if (_classifier.IsSystemFolder(name, isMail)) return null;
+                var table = folder.GetTable(filter ?? "", Outlook.OlTableContents.olUserItems);
+                table.Columns.RemoveAll();
+                table.Columns.Add("ReceivedTime");
+                table.Sort("ReceivedTime", Outlook.OlSortOrder.olDescending);
+                if (table.EndOfTable) return null;
+                return table.GetNextRow()?["ReceivedTime"] is DateTime received ? ToOffset(received) : DateTimeOffset.MaxValue;
+            }
+            catch (COMException) { return DateTimeOffset.MaxValue; }
         }
 
         private Outlook.MAPIFolder ResolveCurrentFolder()

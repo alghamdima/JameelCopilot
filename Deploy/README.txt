@@ -458,6 +458,11 @@ rollout. Each line should be true.
   [ ] On a meeting card, choose Microsoft Teams (no room) and open a time:
       within a few seconds the meeting window has one Teams join link, and
       it stays there (Jameel Copilot does not press the Teams button again).
+  [ ] Let a rule file a new email into a subfolder, then ask "Show my 5
+      newest emails from all my mail": that email is in the list, and
+      Outlook stays responsive while the search runs (the trace log's
+      "SearchMessages fallback ... pruned=" line says how many folders it
+      skipped).
   [ ] Today's agenda lists today's meetings with the right times (check one
       repeating meeting, and one occurrence of a repeating meeting moved to
       another time today: it shows once, at its new time). Schedule a meeting on an email shows times; a

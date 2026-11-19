@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 namespace JameelCopilot.Services.Tools
 {
@@ -55,6 +56,19 @@ namespace JameelCopilot.Services.Tools
         public static bool DescendingForSortOrder(string sortOrder)
         {
             return !string.Equals(sortOrder, "oldest", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Newest first: true when a folder cannot add to the results, because enough are kept and
+        /// the newest mail it holds (null: none matches) is older than the last one wanted. A
+        /// folder Outlook could not read passes DateTimeOffset.MaxValue and is searched.
+        /// </summary>
+        public static bool CanSkipFolder(System.Collections.Generic.IReadOnlyList<DateTimeOffset> kept, int maxResults, DateTimeOffset? folderNewest)
+        {
+            if (folderNewest == null) return true;
+            if (maxResults <= 0 || kept == null || kept.Count < maxResults) return false;
+            var lastWanted = kept.OrderByDescending(d => d).ElementAt(maxResults - 1);
+            return folderNewest.Value < lastWanted;
         }
 
         public static int MaxFoldersForSearch(SearchMessagesArgs args, bool allMail)

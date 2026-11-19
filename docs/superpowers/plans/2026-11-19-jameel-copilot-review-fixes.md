@@ -84,6 +84,7 @@ The findings are listed under "Follow-ups" in
 | 12 IT as a word | done |
 | 13 Moved occurrences | done (Outlook by hand) |
 | 14 Room grid line | done (no behaviour change) |
+| 15 Exact search pruning | done (decision tested; speed on a large mailbox by hand) |
 
 ## Found while fixing (not yet done)
 - Done for the four write tools (`WriteToolAudit.ParseArgs`): `JObject.Parse`
