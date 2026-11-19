@@ -393,7 +393,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                     : (isSummarizeChip || isAttachmentChip) && fastMsg != null
                         ? await SummarizeSelectedAsync(fastMsg, isAttachmentChip, initialSnapshot, sink, ct)
                         : await AskMailboxAsync(userText, shownUserText, chipId, initialSnapshot, sink, ct);
-                await FinalizeTurnAsync(assistantId, result, userText, chipId);
+                await FinalizeTurnAsync(assistantId, result, userText, chipId, fastMsg);
             }
             catch (OperationCanceledException)
             {
@@ -433,9 +433,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             var result = await _chat.RunTurnAsync(ctx, prompt, _toolHost, sink, ct);
             if (result.StopReason != StopReason.Error && !string.IsNullOrEmpty(result.FinalAssistantText))
             {
-                _store.Append(StructuredAnswers.ChipLine("Translate the selected message."));
-                _store.Append(HistoryMessage("assistant", result.FinalAssistantText));
-                _chats.Save();
+                KeepCard("Translate the selected message.", result.FinalAssistantText);
             }
             return result;
         }
@@ -455,9 +453,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             var result = await _chat.RunTurnAsync(ctx, isAttachmentChip ? "Summarize the attachment(s)." : "Summarize this email.", _toolHost, sink, ct);
             if (result.StopReason != StopReason.Error && !string.IsNullOrEmpty(result.FinalAssistantText))
             {
-                _store.Append(StructuredAnswers.ChipLine(isAttachmentChip ? "Summarize the attachment(s)." : "Summarize the selected message."));
-                _store.Append(HistoryMessage("assistant", result.FinalAssistantText));
-                _chats.Save();
+                KeepCard(isAttachmentChip ? "Summarize the attachment(s)." : "Summarize the selected message.", result.FinalAssistantText);
             }
             return result;
         }
@@ -496,7 +492,8 @@ namespace JameelCopilot.TaskPane.InboxCopilot
         }
 
         // Ends the answer's bubble: stopped, failed, or done, with Open reply when it reads as a reply to the selected email.
-        private async Task FinalizeTurnAsync(string assistantId, TurnResult result, string userText, string chipId)
+        // aboutMessage: the email the turn was about (Translate), so Open reply never goes to one selected since.
+        private async Task FinalizeTurnAsync(string assistantId, TurnResult result, string userText, string chipId, MessageDetail aboutMessage)
         {
             var isTranslateChip = chipId == QuickActionChip.TranslateChipId;
             var finalText = (result.FinalAssistantText ?? "").Trim();
@@ -505,7 +502,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 && chipId != QuickActionChip.SummarizeChipId && chipId != QuickActionChip.AttachmentChipId && chipId != QuickActionChip.PrepMeetingChipId
                 && IsDraftLikeAnswer(userText, finalText, isTranslateChip))
             {
-                var selMsg = await Task.Run(() => _surface?.GetCurrentSelection(includeFullBodies: false, maxItems: 1)?.Messages?.FirstOrDefault());
+                var selMsg = aboutMessage ?? await Task.Run(() => _surface?.GetCurrentSelection(includeFullBodies: false, maxItems: 1)?.Messages?.FirstOrDefault());
                 if (selMsg != null && !string.IsNullOrEmpty(selMsg.Id))
                 {
                     _drafts[assistantId] = new ReplyDraft { Message = selMsg, Text = finalText, FollowUp = false };
@@ -627,9 +624,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 }
 
                 _drafts[id] = new ReplyDraft { Message = message, Text = text, FollowUp = followUp, Intent = replyIntent };
-                _store.Append(StructuredAnswers.ChipLine(followUp ? "Draft a follow-up to my unanswered email." : "Draft a reply to the selected email."));
-                _store.Append(HistoryMessage("assistant", text));
-                _chats.Save();
+                KeepCard(followUp ? "Draft a follow-up to my unanswered email." : "Draft a reply to the selected email.", text);
                 await RunScript(ComposeChips.FinalizeScript(id, followUp ? ComposeChips.FollowUpButtons() : ComposeChips.ReplyWindowButtons(), "not in an email yet",
                     "Text in [brackets] is for you to fill in. No signature is written: Outlook adds yours.", false));
             }

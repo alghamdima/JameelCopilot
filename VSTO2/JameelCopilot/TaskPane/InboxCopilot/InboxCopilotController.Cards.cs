@@ -19,10 +19,6 @@ namespace JameelCopilot.TaskPane.InboxCopilot
 
         // Structured answers are JSON for Jameel Copilot's screen: nothing of them streams to the page.
 
-        /// <summary>
-        /// Ranks the recent unread mail (high / medium / low, with a reason)
-        /// and shows it as a card whose rows open the email.
-        /// </summary>
         /// <summary>"Prioritize my inbox": the recent unread mail ranked under "Needs you", "Can wait" and "For information".</summary>
         private Task RunPrioritizeAsync() => RunCardAsync("prio", "Prioritize my inbox.", "Reading your recent unread mail...", PrioritizeFailed, async (id, ct) =>
         {
