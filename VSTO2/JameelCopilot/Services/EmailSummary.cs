@@ -1,0 +1,37 @@
+using System.Globalization;
+using System.Text;
+using JameelCopilot.Services.Tools;
+
+namespace JameelCopilot.Services
+{
+    /// <summary>
+    /// The Inbox's Summarize and Summarize attachment chips: what the model is
+    /// told, and the selected email as the data it summarizes (no tools; the
+    /// email travels under Context).
+    /// </summary>
+    internal static class EmailSummary
+    {
+        public static string Instructions(string language, bool attachments) => attachments
+            ? "Summarize the attached file(s) of this email concisely in " + language + ". Highlight: (1) Document purpose & key figures/facts, (2) Main conclusions or terms, (3) Action items or asks for the reader. If an attachment's text could not be extracted, note its filename cleanly."
+            : "Summarize the email (including its quoted conversation thread and any extracted attachment content) concisely in " + language + ". Highlight: (1) Key points, (2) Decisions or status, (3) Action items / asks. Use clean bullet points. Do not search other unrelated emails.";
+
+        /// <summary>The email as data: its header lines, its body, then each attachment and the text read from it.</summary>
+        public static string Context(MessageDetail message)
+        {
+            var attachments = new StringBuilder();
+            foreach (var a in message.Attachments ?? new AttachmentSummary[0])
+            {
+                attachments.Append("\nAttachment: ").Append(a.Filename ?? "");
+                if (!string.IsNullOrEmpty(a.ContentPlaintext))
+                {
+                    attachments.Append("\nAttachment content:\n").Append(a.ContentPlaintext);
+                }
+            }
+            return "From: " + (message.From ?? "") + "\nTo: " + string.Join("; ", message.To ?? new string[0])
+                + "\nCc: " + string.Join("; ", message.Cc ?? new string[0])
+                + "\nReceived: " + message.ReceivedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+                + "\nSubject: " + (message.Subject ?? "")
+                + "\n\n" + (message.BodyPlaintext ?? "") + attachments;
+        }
+    }
+}

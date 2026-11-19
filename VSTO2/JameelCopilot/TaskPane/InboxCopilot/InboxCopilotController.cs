@@ -410,27 +410,11 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 else if ((isSummarizeChip || isAttachmentChip) && fastMsg != null)
                 {
                     var language = StructuredAnswers.ReplyLanguage(initialSnapshot, "the language of the email");
-                    var attSb = new System.Text.StringBuilder();
-                    foreach (var a in fastMsg.Attachments ?? new AttachmentSummary[0])
-                    {
-                        attSb.Append("\nAttachment: ").Append(a.Filename ?? "");
-                        if (!string.IsNullOrEmpty(a.ContentPlaintext))
-                        {
-                            attSb.Append("\nAttachment content:\n").Append(a.ContentPlaintext);
-                        }
-                    }
-                    var emailData = "From: " + (fastMsg.From ?? "") + "\nTo: " + string.Join("; ", fastMsg.To ?? new string[0])
-                        + "\nCc: " + string.Join("; ", fastMsg.Cc ?? new string[0])
-                        + "\nReceived: " + fastMsg.ReceivedAt.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)
-                        + "\nSubject: " + (fastMsg.Subject ?? "")
-                        + "\n\n" + (fastMsg.BodyPlaintext ?? "") + attSb;
                     var ctx = new ConversationContext
                     {
                         UseTools = false,
-                        SystemInstructions = isAttachmentChip
-                            ? "Summarize the attached file(s) of this email concisely in " + language + ". Highlight: (1) Document purpose & key figures/facts, (2) Main conclusions or terms, (3) Action items or asks for the reader. If an attachment's text could not be extracted, note its filename cleanly."
-                            : "Summarize the email (including its quoted conversation thread and any extracted attachment content) concisely in " + language + ". Highlight: (1) Key points, (2) Decisions or status, (3) Action items / asks. Use clean bullet points. Do not search other unrelated emails.",
-                        Context = emailData,
+                        SystemInstructions = EmailSummary.Instructions(language, attachments: isAttachmentChip),
+                        Context = EmailSummary.Context(fastMsg),
                         Temperature = _prefs.Temperature,
                         Memory = _chats.Memory,
                     };

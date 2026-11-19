@@ -84,3 +84,4 @@ The findings are listed under "Follow-ups" in
   sets a Hijri date as the category. Parse tool arguments with
   `DateParseHandling.None` (as `StoredJson` does) in every tool.
 | 7 Inbox chips by id | done |
+| 8 EmailSummary | done |
