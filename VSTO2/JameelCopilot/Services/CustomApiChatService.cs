@@ -423,9 +423,8 @@ namespace JameelCopilot.Services
                 {
                     outputJson = "{}";
                 }
-                else if (outputJson.IndexOf("\"error\"", StringComparison.Ordinal) >= 0)
+                else if (IsToolError(outputJson))
                 {
-                    // Tools answer {"error":{"code":...,"message":...}} on failure.
                     ok = false;
                 }
             }
@@ -449,6 +448,19 @@ namespace JameelCopilot.Services
         }
 
         /// <summary>Tool arguments as they may appear in the log: their size, never their content.</summary>
+        // Tools answer {"error":{"code":...,"message":...}} on failure; "error" inside their data is not one.
+        internal static bool IsToolError(string outputJson)
+        {
+            try
+            {
+                return JToken.Parse(outputJson) is JObject o && o.Property("error") != null;
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
+        }
+
         internal static string DescribeArgs(string args)
         {
             return (args ?? "").Length + " chars";

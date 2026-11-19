@@ -275,6 +275,25 @@ namespace JameelCopilot.Tests.Services
             Assert.Equal(2, Body(1)["messages"].Single(m => (string)m["role"] == "assistant")["tool_calls"].Count());
         }
 
+        // A tool fails when it answers {"error":...}; the word "error" inside its data (a subject, a name) is not a failure.
+        [Theory]
+        [InlineData("{\"result_type\":\"meeting_proposal\",\"subject\":\"error\"}", true)]
+        [InlineData("{\"messages\":[{\"id\":\"m1\",\"error\":\"could not read\"}]}", true)]
+        [InlineData("[\"error\"]", true)]
+        [InlineData("not json \"error\"", true)]
+        [InlineData("{\"error\":{\"code\":\"not_found\",\"message\":\"gone\"}}", false)]
+        [InlineData("{ \"error\" : \"busy\" }", false)]
+        public async Task AToolFails_OnlyWhenItAnswersWithATopLevelError(string output, bool ok)
+        {
+            _http.QueueSse(HttpStatusCode.OK, Sse(ToolCall(0, "c1", "jc_propose_meeting", "{}")));
+            _http.QueueSse(HttpStatusCode.OK, Sse(Text("Done.")));
+            _tools.Queue("jc_propose_meeting", output);
+
+            await Ask();
+
+            Assert.Equal(ok, Assert.Single(_sink.ToolResults).Ok);
+        }
+
         [Fact]
         public async Task ToolFailure_IsReportedToTheModel_AndTheTurnGoesOn()
         {

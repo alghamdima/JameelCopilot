@@ -71,3 +71,4 @@ The findings are listed under "Follow-ups" in
 | Fix | Status |
 | --- | --- |
 | 1 Trace log | done |
+| 2 Tool failure check | done |
