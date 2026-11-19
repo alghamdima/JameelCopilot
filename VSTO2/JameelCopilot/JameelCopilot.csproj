@@ -374,6 +374,11 @@
     <Compile Include="Services\Tools\SearchResultProjector.cs" />
     <Compile Include="Services\Tools\LiveAdvancedSearchHost.cs" />
     <Compile Include="Services\Tools\LiveOutlookSurface.cs" />
+    <Compile Include="Services\Tools\LiveOutlookSurface.Calendar.cs" />
+    <Compile Include="Services\Tools\LiveOutlookSurface.Export.cs" />
+    <Compile Include="Services\Tools\LiveOutlookSurface.People.cs" />
+    <Compile Include="Services\Tools\LiveOutlookSurface.Read.cs" />
+    <Compile Include="Services\Tools\LiveOutlookSurface.Search.cs" />
     <Compile Include="Services\Tools\OutlookAdvancedSearchRunner.cs" />
     <Compile Include="Services\Tools\OutlookAggregateMessagesTool.cs" />
     <Compile Include="Services\Tools\OutlookCountMessagesTool.cs" />

@@ -173,7 +173,7 @@ namespace JameelCopilot.Tests
             Assert.Contains(".msg-content table.md-table th:first-child", css);
             Assert.Contains("overflow-wrap: normal;", css);
 
-            var surface = AddIn("Services", "Tools", "LiveOutlookSurface.cs");
+            var surface = RepoFiles.ReadPartialClass("VSTO2", "JameelCopilot", "Services", "Tools", "LiveOutlookSurface.cs");
             Assert.Contains("private Outlook.Explorer GetLiveExplorer()", surface);
             Assert.DoesNotContain("System.Windows.Forms.Application.DoEvents()", surface);
         }

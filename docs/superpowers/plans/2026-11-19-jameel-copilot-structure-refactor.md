@@ -175,6 +175,17 @@ Decision: A now (owner, 2026-11-19). B stays open if one part keeps growing.
   email."` never runs (the function returned already); the summarize and
   attachment path writes rules into `SystemInstructions` directly, against the
   `SystemPromptBuilder` rule in CLAUDE.md.
+- **Trace log holds tool arguments (against CLAUDE.md; found in Phase 6
+  review, existed before):** `LiveOutlookSurface.Search.cs` writes the whole
+  DASL filter (search terms, sender) and `recipient=args.To` to the trace log.
+  Log the filter's length and the recipient's presence instead.
+- Older bugs in the surface (Phase 6 review): `CreateDraft` assigns `Body` on
+  `Reply()`, dropping the quoted thread; `TryInvokeTeamsRibbonButton` returns
+  `invoked || true`, so the three tries never run; `GetOrgContext` caches a
+  failed lookup for the whole process; `IsTechDivision` matches "it " inside
+  "credit "; a moved occurrence of a recurring meeting is skipped; the all-mail
+  fallback stops after two folders; `GetCachedOrFetchRoomGrid` has
+  `? DateTime.Today : DateTime.Today`.
 
 ## Always / Never
 - Always: behaviour unchanged; one phase per commit; guards keep their
@@ -191,5 +202,5 @@ Decision: A now (owner, 2026-11-19). B stays open if one part keeps growing.
 | 3 StyleBridge | done: `RunLearnStyleAsync` once, over a new `IStyleSurface`; 1273 tests green (6 new, it had none), 0 warnings; mutation in the busy check caught |
 | 4 One RunScript | done: `WebViewScripts.RunAsync`; 1273 tests green, 0 warnings. No test reaches it (needs Outlook's `Globals.ThisAddIn`): a move, checked by the pane in Outlook |
 | 5 Chip texts | done: the five prompt starts are constants in `QuickActionChip`, still matched by `StartsWith`; 1278 tests green (5 new), 0 warnings |
-| 6 Surface partials | pending |
+| 6 Surface partials | done: main file 2988 -> 717 lines; Search 975, Read 428, People 419, Export 240, Calendar 238; helpers shared by two parts live in the main file. All 118 members byte-identical (checked by re-splitting); guards on the whole class read every part; 1278 tests green, 0 warnings |
 | 7 Docs | pending |

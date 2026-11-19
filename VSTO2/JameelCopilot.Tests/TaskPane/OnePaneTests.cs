@@ -98,7 +98,7 @@ namespace JameelCopilot.Tests.TaskPane
             Assert.DoesNotContain(".Send(", method);
             Assert.DoesNotContain(".Save(", method);
             Assert.DoesNotContain("Body =", method);
-            Assert.DoesNotContain(".Send(", surface);
+            Assert.DoesNotContain(".Send(", RepoFiles.ReadPartialClass("VSTO2", "JameelCopilot", "Services", "Tools", "LiveOutlookSurface.cs"));
         }
 
         // -- draft cards: the scripts both panes send ----------------------------

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 
 namespace JameelCopilot.Tests.Helpers
 {
@@ -14,6 +15,20 @@ namespace JameelCopilot.Tests.Helpers
                 if (File.Exists(candidate)) return candidate;
             }
             throw new FileNotFoundException("Could not find " + relative + " above " + Directory.GetCurrentDirectory());
+        }
+
+        /// <summary>
+        /// The whole text of a partial class: the named file and its "Name.*.cs"
+        /// parts beside it, so a check on the class cannot miss a part.
+        /// </summary>
+        public static string ReadPartialClass(params string[] parts)
+        {
+            var main = Find(parts);
+            var stem = Path.GetFileNameWithoutExtension(main);
+            var others = Directory.GetFiles(Path.GetDirectoryName(main), stem + ".*.cs")
+                .Where(f => f.EndsWith(".cs", System.StringComparison.OrdinalIgnoreCase)).ToList();
+            if (others.Count == 0) throw new FileNotFoundException("No partial files beside " + main);
+            return string.Concat(new[] { main }.Concat(others).Select(File.ReadAllText));
         }
     }
 }
