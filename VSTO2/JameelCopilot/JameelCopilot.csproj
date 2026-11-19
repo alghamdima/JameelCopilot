@@ -436,6 +436,8 @@
     <Compile Include="TaskPane\InboxCopilot\InboxCopilotPromptBuilder.cs" />
     <Compile Include="TaskPane\InboxCopilot\InboxCopilotController.cs" />
     <Compile Include="TaskPane\InboxCopilot\InboxCopilotController.Cards.cs" />
+    <Compile Include="TaskPane\InboxCopilot\InboxCopilotController.Replies.cs" />
+    <Compile Include="TaskPane\InboxCopilot\InboxCopilotController.Schedule.cs" />
     <Compile Include="TaskPane\InboxCopilot\InboxCopilotPane.cs">
       <SubType>UserControl</SubType>
     </Compile>
