@@ -74,7 +74,7 @@ namespace JameelCopilot.Services.Tools
                 {
                     TaskCompletionSource<AdvancedSearchResult> _;
                     _pending.TryRemove(tag, out _);
-                    try { TraceLog.Write("AdvancedSearch Start threw: " + ex.Message, "Runner"); } catch { }
+                    try { TraceLog.Write("AdvancedSearch Start threw: " + TraceLog.Code(ex), "Runner"); } catch { }
                     return new AdvancedSearchResult { Error = ex };
                 }
 

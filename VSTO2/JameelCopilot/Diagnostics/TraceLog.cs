@@ -59,6 +59,13 @@ namespace JameelCopilot.Diagnostics
             Write("UI thread marker installed", "TraceLog");
         }
 
+        /// <summary>
+        /// An exception as the log may take it: its type and HRESULT. Never its
+        /// message, which for a COM call can quote a search condition or an address.
+        /// </summary>
+        public static string Code(Exception ex) =>
+            ex == null ? "" : ex.GetType().Name + " 0x" + ex.HResult.ToString("X8", System.Globalization.CultureInfo.InvariantCulture);
+
         public static void Write(string message, string source = "")
         {
             if (_logPath == null) return;

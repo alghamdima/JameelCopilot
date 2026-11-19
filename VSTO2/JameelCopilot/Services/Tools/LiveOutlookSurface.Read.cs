@@ -93,7 +93,7 @@ namespace JameelCopilot.Services.Tools
                     }
                     catch (COMException ex)
                     {
-                        try { JameelCopilot.Diagnostics.TraceLog.Write("ReadMessages COMException id=" + currentId + ": " + ex.Message, "LiveOutlookSurface"); } catch { }
+                        try { JameelCopilot.Diagnostics.TraceLog.Write("ReadMessages COMException id=" + currentId + ": " + JameelCopilot.Diagnostics.TraceLog.Code(ex), "LiveOutlookSurface"); } catch { }
                         return null;
                     }
                     catch (System.Collections.Generic.KeyNotFoundException)

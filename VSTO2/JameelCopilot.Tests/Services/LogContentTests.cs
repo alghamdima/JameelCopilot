@@ -47,15 +47,24 @@ namespace JameelCopilot.Tests.Services
                 .Where(f => !f.Contains(obj) && interpolated.IsMatch(File.ReadAllText(f))));
         }
 
-        // Outlook's error text for a bad search condition can quote the condition, which holds the user's words.
-        [Theory]
-        [InlineData("LiveOutlookSurface.Search.cs")]
-        [InlineData("LiveAdvancedSearchHost.cs")]
-        public void TheSearchCode_LogsErrorCodes_NotErrorText(string file)
+        // Outlook's error text for a bad search condition can quote the condition, which holds the user's
+        // words; the tools log TraceLog.Code(ex) (type and HRESULT) instead.
+        [Fact]
+        public void TheTools_LogErrorCodes_NotErrorText()
         {
-            var source = File.ReadAllText(RepoFiles.Find("VSTO2", "JameelCopilot", "Services", "Tools", file));
+            var tools = Path.GetDirectoryName(RepoFiles.Find("VSTO2", "JameelCopilot", "Services", "Tools", "IOutlookTool.cs"));
+            var texts = Directory.GetFiles(tools, "*.cs")
+                .SelectMany(f => TraceStatements(File.ReadAllText(f)).Where(s => s.Contains(".Message")).Select(s => Path.GetFileName(f) + ": " + s))
+                .ToList();
 
-            Assert.Empty(TraceStatements(source).Where(s => s.Contains("ex.Message")));
+            Assert.Empty(texts);
+        }
+
+        [Fact]
+        public void AnErrorCode_IsTheTypeAndHresult()
+        {
+            Assert.Equal("COMException 0x80020009", JameelCopilot.Diagnostics.TraceLog.Code(new System.Runtime.InteropServices.COMException("Cannot parse condition 'salary'", unchecked((int)0x80020009))));
+            Assert.Equal("", JameelCopilot.Diagnostics.TraceLog.Code(null));
         }
 
         [Fact]
