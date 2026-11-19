@@ -63,15 +63,18 @@ namespace JameelCopilot.Services.Tools
         /// </summary>
         public static string InsertAtTopOfHtml(string html, string text)
         {
-            var lines = (text ?? "").Replace("\r\n", "\n").Split('\n');
+            var lines = (text ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
             var block = string.Concat(Array.ConvertAll(lines, line =>
-                "<p class=MsoNormal>" + (line.Length == 0 ? "&nbsp;" : System.Net.WebUtility.HtmlEncode(line)) + "</p>"))
+                "<p class=MsoNormal>" + (string.IsNullOrWhiteSpace(line) ? "&nbsp;" : System.Net.WebUtility.HtmlEncode(line)) + "</p>"))
                 + "<p class=MsoNormal>&nbsp;</p>";
             html = html ?? "";
-            var section = System.Text.RegularExpressions.Regex.Match(html, @"<div[^>]*\bclass=[""']?WordSection1\b[^>]*>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             var body = html.IndexOf("<body", StringComparison.OrdinalIgnoreCase);
-            var open = section.Success ? section.Index + section.Length - 1 : body < 0 ? -1 : html.IndexOf('>', body);
-            return open < 0 ? block + html : html.Substring(0, open + 1) + block + html.Substring(open + 1);
+            var open = body < 0 ? -1 : html.IndexOf('>', body);
+            if (open < 0) return block + html;
+            // Into Word's section only when it is the body's first div: one further down belongs to the quoted message.
+            var section = System.Text.RegularExpressions.Regex.Match(html.Substring(open + 1), @"^\s*<div[^>]*\bclass=[""']?WordSection1\b[^>]*>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (section.Success) open += section.Length;
+            return html.Substring(0, open + 1) + block + html.Substring(open + 1);
         }
 
         /// <summary>Replaces what the user wrote; the signature and the quoted message stay as they are.</summary>

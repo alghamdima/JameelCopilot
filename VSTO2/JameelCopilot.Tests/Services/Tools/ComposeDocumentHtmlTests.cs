@@ -56,6 +56,22 @@ namespace JameelCopilot.Tests.Services.Tools
             Assert.Equal(Para + "Hi</p>" + Gap + rest, ComposeDocument.InsertAtTopOfHtml(html, "Hi"));
         }
 
+        // A WordSection1 further down is the quoted message's own: the text must not go inside the quote.
+        [Fact]
+        public void AWordSectionInsideTheQuote_IsNotWhereTheTextGoes()
+        {
+            var html = "<body><div id=divRplyFwdMsg><b>From:</b> Sara</div><div class=WordSection1><p>Her text</p></div></body>";
+
+            Assert.Equal("<body>" + Para + "Hi</p>" + Gap + "<div id=divRplyFwdMsg>", ComposeDocument.InsertAtTopOfHtml(html, "Hi").Substring(0, ("<body>" + Para + "Hi</p>" + Gap + "<div id=divRplyFwdMsg>").Length));
+        }
+
+        [Fact]
+        public void ALineOfSpaces_IsAGap_AndALoneReturnBreaksTheLine()
+        {
+            Assert.Equal("<body>" + Para + "Thanks,</p>" + Gap + Para + "Ahmed</p>" + Para + "PS</p>" + Gap,
+                ComposeDocument.InsertAtTopOfHtml("<body>", "Thanks,\n  \nAhmed\rPS"));
+        }
+
         [Fact]
         public void WithABodyButNoWordSection_TheTextFollowsTheBody()
         {
