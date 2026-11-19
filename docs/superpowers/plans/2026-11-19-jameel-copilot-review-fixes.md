@@ -76,3 +76,10 @@ The findings are listed under "Follow-ups" in
 | 4 Bridge locks | done (guard; a stress test could not show the race) |
 | 5 Busy room note | done |
 | 6 Learn my style as a turn | done |
+
+## Found while fixing (not yet done)
+- The tools parse their arguments with `JObject.Parse`, which turns a string
+  that looks like an ISO date into a DateTime; `(string)` then writes it in the
+  PC's calendar (Um Al-Qura). `outlook_set_category` with "2026-11-19T10:00:00"
+  sets a Hijri date as the category. Parse tool arguments with
+  `DateParseHandling.None` (as `StoredJson` does) in every tool.

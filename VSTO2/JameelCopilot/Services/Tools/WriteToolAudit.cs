@@ -11,11 +11,15 @@ namespace JameelCopilot.Services.Tools
     /// </summary>
     public static class WriteToolAudit
     {
+        /// <summary>What a write tool tells the model when Outlook did not change the email.</summary>
+        public const string NotChanged = "The email could not be changed. It may have been moved or deleted.";
+
         /// <summary>The line for a write tool's call; null for any other tool.</summary>
         public static string Line(string toolName, string argsJson)
         {
+            // Parsed as the tools parse them (JObject.Parse), so a value reads as the tool read it.
             JObject args = null;
-            try { args = Prefs.StoredJson.Parse(argsJson ?? ""); }
+            try { args = JObject.Parse(argsJson ?? ""); }
             catch (JsonException) { }
             args = args ?? new JObject();
 
@@ -33,11 +37,12 @@ namespace JameelCopilot.Services.Tools
                         default: return "Wrote: flagged an email for follow-up.";
                     }
                 case "outlook_set_category":
-                    // Read as the tool reads it, so a number is shown as the category it became.
                     string category = null;
                     try { category = (string)args["category"]; }
                     catch (ArgumentException) { }
-                    return "Wrote: set the category \"" + StructuredAnswers.OneLine(category) + "\" on an email.";
+                    var shown = StructuredAnswers.OneLine(category);
+                    if (shown.Length > 60) shown = shown.Substring(0, 60) + "...";
+                    return "Wrote: set the category \"" + shown + "\" on an email.";
                 case "outlook_create_draft":
                     return "Wrote: saved a draft in Drafts.";
                 default:

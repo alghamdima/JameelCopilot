@@ -24,7 +24,7 @@ namespace JameelCopilot.Services.Tools
                     "message_id and category are required"));
             }
             if (!surface.SetCategory(id, category))
-                return Task.FromResult(BuildError("not_changed", "The email could not be changed. It may have been moved or deleted."));
+                return Task.FromResult(BuildError("not_changed", WriteToolAudit.NotChanged));
             return Task.FromResult("{\"ok\":true}");
         }
 

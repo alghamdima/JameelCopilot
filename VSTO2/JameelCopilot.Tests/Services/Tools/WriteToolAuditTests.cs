@@ -25,6 +25,36 @@ namespace JameelCopilot.Tests.Services.Tools
             Assert.Equal(line, WriteToolAudit.Line(tool, args));
         }
 
+        // The line names the category the tool wrote, even for a value JSON reads as a number or a date.
+        [Theory]
+        [InlineData("Finance")]
+        [InlineData("2026")]
+        [InlineData("\"2026-11-19T10:00:00\"")]
+        public async System.Threading.Tasks.Task TheCategoryLine_NamesWhatTheToolWrote(string value)
+        {
+            var json = value.StartsWith("\"") || value == "2026" ? value : "\"" + value + "\"";
+            var args = "{\"message_id\":\"m1\",\"category\":" + json + "}";
+            var surface = new Categories();
+
+            await new OutlookSetCategoryTool().ExecuteAsync(args, surface, System.Threading.CancellationToken.None);
+
+            Assert.Equal("Wrote: set the category \"" + surface.Written + "\" on an email.", WriteToolAudit.Line("outlook_set_category", args));
+        }
+
+        [Fact]
+        public void ALongCategory_IsShownCut()
+        {
+            var line = WriteToolAudit.Line("outlook_set_category", "{\"category\":\"" + new string('x', 200) + "\"}");
+
+            Assert.Equal("Wrote: set the category \"" + new string('x', 60) + "...\" on an email.", line);
+        }
+
+        private sealed class Categories : MinimalSurface
+        {
+            public string Written;
+            public override bool SetCategory(string messageId, string category) { Written = category; return true; }
+        }
+
         // A write tool an administrator can enable without a line would change the mailbox in silence.
         [Fact]
         public void EveryWriteTool_TheSettingsKnow_HasALine()
