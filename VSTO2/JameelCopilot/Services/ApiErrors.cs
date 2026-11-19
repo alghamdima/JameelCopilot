@@ -14,6 +14,7 @@ namespace JameelCopilot.Services
         public const string CannotReach = "Jameel Copilot cannot reach the AI service.";
         public const string ErrorInAnswer = "The AI service returned an error.";
         public const string EmptyAnswer = "The AI service returned an empty answer.";
+        public const string Unexpected = "Jameel Copilot ran into a problem. Try again.";
         public const string CutAtLimit = "[The answer reached the length limit and stops here.]";
 
         public static string ForStatus(HttpStatusCode status, TimeSpan? retryAfter)

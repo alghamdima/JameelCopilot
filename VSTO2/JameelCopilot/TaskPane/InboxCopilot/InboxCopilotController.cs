@@ -406,7 +406,8 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             }
             catch (Exception ex)
             {
-                await RunScript("jameelcopilot.showError(" + JsString(ex.Message ?? "") + ");");
+                TraceLog.Write("StartTurnAsync failed: " + TraceLog.Code(ex), "InboxCopilot");
+                await RunScript("jameelcopilot.showError(" + JsString(ApiErrors.Unexpected) + ");");
             }
             finally
             {

@@ -61,6 +61,19 @@ namespace JameelCopilot.Tests.Services
             Assert.Empty(texts);
         }
 
+        // What the user reads of an error comes from ApiErrors (CLAUDE.md), never an exception's own text.
+        [Fact]
+        public void ThePanes_ShowNoExceptionTextToTheUser()
+        {
+            var panes = Path.GetDirectoryName(RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", "AITaskPane.cs"));
+            var shown = Directory.GetFiles(panes, "*.cs", SearchOption.AllDirectories)
+                .SelectMany(f => File.ReadAllLines(f).Where(l => l.Contains("showError(") && l.Contains(".Message")).Select(l => Path.GetFileName(f) + ": " + l.Trim()))
+                .ToList();
+
+            Assert.Empty(shown);
+            Assert.Equal("Jameel Copilot ran into a problem. Try again.", JameelCopilot.Services.ApiErrors.Unexpected);
+        }
+
         [Fact]
         public void AnErrorCode_IsTheTypeAndHresult()
         {

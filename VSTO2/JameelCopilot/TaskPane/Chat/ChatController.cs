@@ -332,7 +332,8 @@ namespace JameelCopilot.TaskPane.Chat
             }
             catch (Exception ex)
             {
-                await RunScript("jameelcopilot.showError(" + JsString(ex.Message ?? "") + ");");
+                TraceLog.Write("StartTurnAsync failed: " + TraceLog.Code(ex), "ChatController");
+                await RunScript("jameelcopilot.showError(" + JsString(ApiErrors.Unexpected) + ");");
             }
             finally
             {

@@ -78,7 +78,7 @@ still reach the running turn.
 ## Progress
 | Phase | Status |
 | --- | --- |
-| 1 Errors from ApiErrors | pending |
+| 1 Errors from ApiErrors | done: 1372 green; the guard failed on exactly the two catches before the fix |
 | 2 Inbox by feature | pending |
 | 3 Compose by feature | pending |
 | 4 One turn gate | pending |
