@@ -9,7 +9,8 @@ namespace JameelCopilot.Services.Tools
     /// that looks like an ISO date and time into a DateTime: a category "2026-11-19T10:00:00" was
     /// written as "11/19/2026 10:00:00", a time with an offset came back in local time, and a
     /// search for "10:00+03:00" then read that local 10:00 as UTC (three hours late in Riyadh).
-    /// The exports parse again with JObject.Parse, where a date token types an Excel cell.
+    /// Every tool reads its arguments through here; an Excel date cell is typed from the string
+    /// (ExcelCellCoercer), not from a date token.
     /// </summary>
     internal static class ToolArgs
     {
