@@ -907,9 +907,10 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             var wanted = new HashSet<string>((picks ?? new JArray()).Where(t => t.Type == JTokenType.String).Select(t => (string)t), StringComparer.Ordinal);
             var chosen = items.Where(i => wanted.Contains(i.Message.Id)).ToList();
             if (chosen.Count == 0) return;
-            _tidied[cardId] = chosen;
-            var done = await Task.Run(() => chosen.Count(i => Change(i, apply: true)));
-            await RunScript("jameelcopilot.markTidy(" + JsString(cardId) + ", " + JsString(done + " of " + chosen.Count + " changed") + ", true);");
+            _tidied[cardId] = new List<TidyItem>();   // applied once, even on a second quick click
+            var changed = await Task.Run(() => chosen.Where(i => Change(i, apply: true)).ToList());
+            _tidied[cardId] = changed;   // Undo puts back only what changed
+            await RunScript("jameelcopilot.markTidy(" + JsString(cardId) + ", " + JsString(changed.Count + " of " + chosen.Count + " changed") + ", true);");
         }
 
         private async Task UndoTidyAsync(string cardId)

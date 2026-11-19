@@ -77,6 +77,9 @@ namespace JameelCopilot.Tests.Services
             Assert.Contains("items.Where(i => wanted.Contains(i.Message.Id))", apply);
             Assert.Contains("_surface.FlagMessage(item.Message.Id, apply ? \"todo\" : \"none\")", apply);
             Assert.Contains("_surface.MarkAsRead(item.Message.Id, apply)", apply);
+            // Undo puts back only the emails Apply changed: one that failed was never changed.
+            Assert.Contains("var changed = await Task.Run(() => chosen.Where(i => Change(i, apply: true)).ToList());", apply);
+            Assert.Contains("_tidied[cardId] = changed;", apply);
             foreach (var verb in new[] { "Move", "Delete", "SetCategory", ".Send(" }) Assert.DoesNotContain(verb, apply);
         }
     }
