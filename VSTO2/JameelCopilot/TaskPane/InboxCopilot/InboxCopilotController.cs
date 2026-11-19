@@ -926,9 +926,9 @@ namespace JameelCopilot.TaskPane.InboxCopilot
         {
             try
             {
-                if (item.Action == "flag") _surface.FlagMessage(item.Message.Id, apply ? "todo" : "none");
-                else _surface.MarkAsRead(item.Message.Id, apply);
-                return true;
+                return item.Action == "flag"
+                    ? _surface.FlagMessage(item.Message.Id, apply ? "todo" : "none")
+                    : _surface.MarkAsRead(item.Message.Id, apply);
             }
             catch (Exception ex)
             {

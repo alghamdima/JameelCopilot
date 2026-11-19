@@ -306,7 +306,7 @@ namespace JameelCopilot.Services.Tools
                 }
             });
 
-        public void MarkAsRead(string messageId, bool read) =>
+        public bool MarkAsRead(string messageId, bool read) =>
             Run(() =>
             {
                 try
@@ -316,13 +316,15 @@ namespace JameelCopilot.Services.Tools
                     {
                         item.UnRead = !read;
                         item.Save();
+                        return true;
                     }
                 }
                 catch (COMException) { }
                 catch (KeyNotFoundException) { }
+                return false;   // not one Jameel Copilot listed, not an email, or Outlook refused
             });
 
-        public void FlagMessage(string messageId, string flag) =>
+        public bool FlagMessage(string messageId, string flag) =>
             Run(() =>
             {
                 try
@@ -340,13 +342,15 @@ namespace JameelCopilot.Services.Tools
                             default: item.FlagStatus = Outlook.OlFlagStatus.olNoFlag; break;
                         }
                         item.Save();
+                        return true;
                     }
                 }
                 catch (COMException) { }
                 catch (KeyNotFoundException) { }
+                return false;   // not one Jameel Copilot listed, not an email, or Outlook refused
             });
 
-        public void SetCategory(string messageId, string category) =>
+        public bool SetCategory(string messageId, string category) =>
             Run(() =>
             {
                 try
@@ -356,10 +360,12 @@ namespace JameelCopilot.Services.Tools
                     {
                         item.Categories = category ?? "";
                         item.Save();
+                        return true;
                     }
                 }
                 catch (COMException) { }
                 catch (KeyNotFoundException) { }
+                return false;   // not one Jameel Copilot listed, not an email, or Outlook refused
             });
 
         // -- waiting for a reply, tasks, rules ----------------------------------

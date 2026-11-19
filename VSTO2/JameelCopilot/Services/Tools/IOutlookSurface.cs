@@ -24,9 +24,10 @@ namespace JameelCopilot.Services.Tools
         FileSavedResult ExportExcel(ExportExcelArgs args, CancellationToken ct = default(CancellationToken));
         FileSavedResult ExportPdf(ExportPdfArgs args, CancellationToken ct = default(CancellationToken));
         CreatedDraft CreateDraft(CreateDraftArgs args);
-        void MarkAsRead(string messageId, bool read);
-        void FlagMessage(string messageId, string flag);
-        void SetCategory(string messageId, string category);
+        // The three writes answer false when the email was not changed (gone, not an email, or Outlook refused).
+        bool MarkAsRead(string messageId, bool read);
+        bool FlagMessage(string messageId, string flag);
+        bool SetCategory(string messageId, string category);
         /// <summary>
         /// Returns the messages currently selected in the active Explorer.
         /// Returns empty (Count=0, Messages=empty) when the surface was

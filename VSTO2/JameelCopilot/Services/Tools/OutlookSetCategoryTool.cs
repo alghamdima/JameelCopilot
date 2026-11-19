@@ -23,7 +23,8 @@ namespace JameelCopilot.Services.Tools
                 return Task.FromResult(BuildError("invalid_arguments",
                     "message_id and category are required"));
             }
-            surface.SetCategory(id, category);
+            if (!surface.SetCategory(id, category))
+                return Task.FromResult(BuildError("not_changed", "The email could not be changed. It may have been moved or deleted."));
             return Task.FromResult("{\"ok\":true}");
         }
 

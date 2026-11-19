@@ -34,11 +34,11 @@ namespace JameelCopilot.Tests.Services.Tools
             => throw new System.NotImplementedException();
         public virtual CreatedDraft CreateDraft(CreateDraftArgs args)
             => throw new System.NotImplementedException();
-        public virtual void MarkAsRead(string messageId, bool read)
+        public virtual bool MarkAsRead(string messageId, bool read)
             => throw new System.NotImplementedException();
-        public virtual void FlagMessage(string messageId, string flag)
+        public virtual bool FlagMessage(string messageId, string flag)
             => throw new System.NotImplementedException();
-        public virtual void SetCategory(string messageId, string category)
+        public virtual bool SetCategory(string messageId, string category)
             => throw new System.NotImplementedException();
         public virtual CurrentSelectionResult GetCurrentSelection(bool includeFullBodies, int maxItems)
             => throw new System.NotImplementedException();

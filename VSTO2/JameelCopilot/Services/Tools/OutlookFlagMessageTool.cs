@@ -26,7 +26,8 @@ namespace JameelCopilot.Services.Tools
                 return Task.FromResult(BuildError("invalid_arguments",
                     "message_id and flag (none|todo|complete) are required"));
             }
-            surface.FlagMessage(id, flag);
+            if (!surface.FlagMessage(id, flag))
+                return Task.FromResult(BuildError("not_changed", "The email could not be changed. It may have been moved or deleted."));
             return Task.FromResult("{\"ok\":true}");
         }
 

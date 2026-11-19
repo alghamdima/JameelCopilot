@@ -86,9 +86,9 @@ namespace JameelCopilot.Tests.Services.Tools
             public FileSavedResult ExportPdf(ExportPdfArgs args, CancellationToken ct = default(CancellationToken)) => null;
             public CreatedDraft CreateDraft(CreateDraftArgs args) => null;
             public CurrentSelectionResult GetCurrentSelection(bool includeFullBodies, int maxItems) => null;
-            public void MarkAsRead(string messageId, bool read) { }
-            public void FlagMessage(string messageId, string flag) { }
-            public void SetCategory(string messageId, string category) { }
+            public bool MarkAsRead(string messageId, bool read) => true;
+            public bool FlagMessage(string messageId, string flag) => true;
+            public bool SetCategory(string messageId, string category) => true;
         }
 
         [Fact]
@@ -262,9 +262,9 @@ namespace JameelCopilot.Tests.Services.Tools
             public FileSavedResult ExportPdf(ExportPdfArgs args, CancellationToken ct = default(CancellationToken)) => null;
             public CreatedDraft CreateDraft(CreateDraftArgs args) => null;
             public CurrentSelectionResult GetCurrentSelection(bool includeFullBodies, int maxItems) => null;
-            public void MarkAsRead(string messageId, bool read) { }
-            public void FlagMessage(string messageId, string flag) { }
-            public void SetCategory(string messageId, string category) { }
+            public bool MarkAsRead(string messageId, bool read) => true;
+            public bool FlagMessage(string messageId, string flag) => true;
+            public bool SetCategory(string messageId, string category) => true;
         }
 
         [Fact]

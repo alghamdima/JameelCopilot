@@ -33,10 +33,21 @@ namespace JameelCopilot.Tests.Services.Tools
             Assert.Contains("\"code\":\"invalid_arguments\"", json);
         }
 
+        // Outlook did not change the email (gone, not an email, refused): the model is told so, never "ok".
+        [Fact]
+        public async Task Execute_ReportsAnEmailThatWasNotChanged()
+        {
+            var surface = new Surface { OnSet = (_, __) => { }, Changed = false };
+            var json = await new OutlookSetCategoryTool().ExecuteAsync("{\"message_id\":\"m1\",\"category\":\"Finance\"}", surface, CancellationToken.None);
+            Assert.Contains("\"code\":\"not_changed\"", json);
+            Assert.DoesNotContain("\"ok\":true", json);
+        }
+
         private sealed class Surface : MinimalSurface
         {
             public Action<string, string> OnSet { get; set; }
-            public override void SetCategory(string messageId, string category) => OnSet(messageId, category);
+            public bool Changed { get; set; } = true;
+            public override bool SetCategory(string messageId, string category) { OnSet(messageId, category); return Changed; }
         }
     }
 }
