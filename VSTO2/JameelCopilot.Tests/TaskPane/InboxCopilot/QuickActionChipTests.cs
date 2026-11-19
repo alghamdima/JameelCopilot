@@ -149,7 +149,7 @@ namespace JameelCopilot.Tests.TaskPane.InboxCopilot
         [InlineData("RunTidyAsync", "tidy")]
         public void EachCardChip_RunsThroughTheOneCardRunner(string method, string kind)
         {
-            var controller = System.IO.File.ReadAllText(JameelCopilot.Tests.Helpers.RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", "InboxCopilot", "InboxCopilotController.cs"));
+            var controller = JameelCopilot.Tests.Helpers.RepoFiles.ReadPartialClass("VSTO2", "JameelCopilot", "TaskPane", "InboxCopilot", "InboxCopilotController.cs");
 
             Assert.Contains("private Task " + method + "() => RunCardAsync(\"" + kind + "\", ", controller);
         }
