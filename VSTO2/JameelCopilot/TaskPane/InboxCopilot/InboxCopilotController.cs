@@ -1122,32 +1122,8 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             }
         }
 
-        private async Task RunScript(string script)
-        {
-            if (_isDisposed) return;
-            try
-            {
-                var marshaller = Globals.ThisAddIn?.OutlookMarshaller;
-                if (marshaller != null && Thread.CurrentThread.ManagedThreadId != marshaller.UiThreadId)
-                {
-                    await marshaller.RunAsync(() =>
-                    {
-                        if (_isDisposed) return;
-                        var core = _webView?.CoreWebView2;
-                        if (core == null) return;
-                        _ = core.ExecuteScriptAsync(script);
-                    }, CancellationToken.None).ConfigureAwait(false);
-                    return;
-                }
-                var coreOnUi = _webView?.CoreWebView2;
-                if (coreOnUi == null) return;
-                await coreOnUi.ExecuteScriptAsync(script);
-            }
-            catch (Exception ex)
-            {
-                TraceLog.Write("RunScript EXCEPTION: " + ex.Message, "InboxCopilot");
-            }
-        }
+        private Task RunScript(string script) =>
+            WebViewScripts.RunAsync(() => _webView, () => _isDisposed, script, "InboxCopilot");
 
         internal static bool IsDraftLikeAnswer(string userText, string finalText, bool isTranslateChip)
         {

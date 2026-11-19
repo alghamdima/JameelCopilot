@@ -177,7 +177,7 @@ Decision: A now (owner, 2026-11-19). B stays open if one part keeps growing.
 | 1 Dead code | done: net 59 lines removed; 1256 tests green, 0 warnings |
 | 2 WindowsBridge | done: about 150 duplicated lines gone; 1267 tests green (11 new), 0 warnings; mutations in the room choice and the copy caught |
 | 3 StyleBridge | done: `RunLearnStyleAsync` once, over a new `IStyleSurface`; 1273 tests green (6 new, it had none), 0 warnings; mutation in the busy check caught |
-| 4 One RunScript | pending |
+| 4 One RunScript | done: `WebViewScripts.RunAsync`; 1273 tests green, 0 warnings. No test reaches it (needs Outlook's `Globals.ThisAddIn`): a move, checked by the pane in Outlook |
 | 5 Chip texts | pending |
 | 6 Surface partials | pending |
 | 7 Docs | pending |

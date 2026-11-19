@@ -635,38 +635,8 @@ namespace JameelCopilot.TaskPane.Chat
             }
         }
 
-        private async Task RunScript(string script)
-        {
-            if (_isDisposed) return;
-            try
-            {
-                // EVERY WebView2 property/method access (including just
-                // reading _webView.CoreWebView2) MUST happen on the UI thread.
-                // Marshal first, THEN touch the control.
-                var marshaller = Globals.ThisAddIn?.OutlookMarshaller;
-                if (marshaller != null
-                    && Thread.CurrentThread.ManagedThreadId != marshaller.UiThreadId)
-                {
-                    await marshaller.RunAsync(() =>
-                    {
-                        if (_isDisposed) return;
-                        var core = _webView?.CoreWebView2;
-                        if (core == null) return;
-                        _ = core.ExecuteScriptAsync(script);
-                    }, CancellationToken.None).ConfigureAwait(false);
-                    return;
-                }
-                // On UI thread: safe to touch the control directly.
-                var coreOnUi = _webView?.CoreWebView2;
-                if (coreOnUi == null) return;
-                await coreOnUi.ExecuteScriptAsync(script);
-            }
-            catch (Exception ex)
-            {
-                TraceLog.Write("RunScript EXCEPTION: " + ex.Message, "ChatController");
-                System.Diagnostics.Debug.WriteLine("ExecuteScriptAsync failed: " + ex);
-            }
-        }
+        private Task RunScript(string script) =>
+            WebViewScripts.RunAsync(() => _webView, () => _isDisposed, script, "ChatController");
 
         private async Task PushPeopleHintsAsync(IReadOnlyList<string> extraAddresses)
         {
