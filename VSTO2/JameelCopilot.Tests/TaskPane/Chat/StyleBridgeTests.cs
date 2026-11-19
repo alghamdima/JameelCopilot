@@ -28,6 +28,9 @@ namespace JameelCopilot.Tests.TaskPane.Chat
         private readonly Sent _sent = new Sent();
         private readonly List<string> _scripts = new List<string>();
         private bool _busy;
+        private int _turns;
+        private int _ended;
+        private readonly System.Threading.CancellationTokenSource _cts = new System.Threading.CancellationTokenSource();
 
         public StyleBridgeTests()
         {
@@ -40,8 +43,10 @@ namespace JameelCopilot.Tests.TaskPane.Chat
             _config.Dispose();
         }
 
-        private StyleBridge Bridge() =>
-            new StyleBridge(_sent, _chat, _tools, () => null, () => _busy, s => { _scripts.Add(s); return Task.CompletedTask; });
+        private StyleBridge Bridge(IStyleSurface surface = null) =>
+            new StyleBridge(surface ?? _sent, _chat, _tools, () => null,
+                () => { if (_busy) return null; _turns++; return _cts.Token; }, () => _ended++,
+                s => { _scripts.Add(s); return Task.CompletedTask; });
 
         private static string Draft(string note, string status) =>
             "jameelcopilot.setMemoryDraft(" + JsonConvert.SerializeObject(note) + ", " + JsonConvert.SerializeObject(status) + ");";
@@ -67,6 +72,7 @@ namespace JameelCopilot.Tests.TaskPane.Chat
             Assert.Contains("--- Sent sample 2 ---", prompt);
             Assert.Contains("Summarize my personal email writing style as one memory note.", prompt);
             Assert.Empty(_tools.Calls);
+            Assert.Equal((1, 1), (_turns, _ended));
         }
 
         [Fact]
@@ -76,9 +82,46 @@ namespace JameelCopilot.Tests.TaskPane.Chat
 
             await Bridge().LearnAsync();
 
-            Assert.Equal("jameelcopilot.setMemoryDraft('', 'Finish the active request first.');", Assert.Single(_scripts));
+            Assert.Equal(Draft("", "Finish the active request first."), Assert.Single(_scripts));
             Assert.Equal(0, _sent.AskedFor);
             Assert.Empty(_http.RequestBodies);
+            Assert.Equal(0, _ended);   // no turn taken, none given back
+        }
+
+        // Stop (or closing the pane) cancels the turn's token.
+        [Fact]
+        public async Task Stop_CancelsIt_AndGivesTheTurnBack()
+        {
+            _sent.Emails = new[] { "Hello" };
+            _cts.Cancel();
+
+            await Bridge().LearnAsync();
+
+            Assert.Equal(Draft("", "Stopped."), Assert.Single(_scripts));
+            Assert.Empty(_http.RequestBodies);
+            Assert.Equal((1, 1), (_turns, _ended));
+        }
+
+        // A note cut at the length limit would put the service's notice into every prompt.
+        [Fact]
+        public async Task AnAnswerCutAtTheLimit_IsNotOffered()
+        {
+            _sent.Emails = new[] { "Hello" };
+            _http.QueueSse(HttpStatusCode.OK, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Short and warm\"},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n");
+
+            await Bridge().LearnAsync();
+
+            Assert.Equal(Draft("", "Could not analyze style right now. Try again."), Assert.Single(_scripts));
+        }
+
+        [Fact]
+        public async Task WithNoOutlook_ItSaysItIsNotAvailable()
+        {
+            await new StyleBridge(null, _chat, _tools, () => null, () => { _turns++; return _cts.Token; }, () => _ended++,
+                s => { _scripts.Add(s); return Task.CompletedTask; }).LearnAsync();
+
+            Assert.Equal(Draft("", "Learn my style is not available here."), Assert.Single(_scripts));
+            Assert.Equal(0, _turns);
         }
 
         [Fact]
@@ -86,7 +129,7 @@ namespace JameelCopilot.Tests.TaskPane.Chat
         {
             await Bridge().LearnAsync();
 
-            Assert.Equal("jameelcopilot.setMemoryDraft('', 'No sent emails found to analyze yet.');", Assert.Single(_scripts));
+            Assert.Equal(Draft("", "No sent emails found to analyze yet."), Assert.Single(_scripts));
             Assert.Empty(_http.RequestBodies);
         }
 
@@ -98,7 +141,7 @@ namespace JameelCopilot.Tests.TaskPane.Chat
 
             await Bridge().LearnAsync();
 
-            Assert.Equal("jameelcopilot.setMemoryDraft('', 'Could not analyze style right now. Try again.');", Assert.Single(_scripts));
+            Assert.Equal(Draft("", "Could not analyze style right now. Try again."), Assert.Single(_scripts));
         }
 
         [Fact]
@@ -108,7 +151,7 @@ namespace JameelCopilot.Tests.TaskPane.Chat
 
             await Bridge().LearnAsync();
 
-            Assert.Equal("jameelcopilot.setMemoryDraft('', 'Could not analyze style right now.');", Assert.Single(_scripts));
+            Assert.Equal(Draft("", "Could not analyze style right now."), Assert.Single(_scripts));
         }
 
         [Fact]

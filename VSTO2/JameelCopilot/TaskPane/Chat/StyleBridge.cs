@@ -15,7 +15,8 @@ namespace JameelCopilot.TaskPane.Chat
     /// <summary>
     /// "Learn my style" in Memory. Jameel Copilot reads a few of the user's sent
     /// emails and drafts one memory note; the page's Remember button saves it,
-    /// so nothing is kept unless the user says so.
+    /// so nothing is kept unless the user says so. The request holds the pane's
+    /// turn, so no chat turn overlaps it and Stop or closing the pane cancels it.
     /// </summary>
     internal sealed class StyleBridge
     {
@@ -23,17 +24,21 @@ namespace JameelCopilot.TaskPane.Chat
         private readonly CustomApiChatService _chat;
         private readonly IToolHost _toolHost;
         private readonly Func<double?> _temperature;
-        private readonly Func<bool> _busy;
+        private readonly Func<CancellationToken?> _beginTurn;
+        private readonly Action _endTurn;
         private readonly Func<string, Task> _runScript;
 
+        /// <param name="beginTurn">Takes the pane's turn and gives its token; null when a turn is running.</param>
+        /// <param name="endTurn">Gives the turn back; called once for every turn taken.</param>
         public StyleBridge(IStyleSurface surface, CustomApiChatService chat, IToolHost toolHost,
-            Func<double?> temperature, Func<bool> busy, Func<string, Task> runScript)
+            Func<double?> temperature, Func<CancellationToken?> beginTurn, Action endTurn, Func<string, Task> runScript)
         {
             _surface = surface;
             _chat = chat;
             _toolHost = toolHost;
             _temperature = temperature ?? (() => null);
-            _busy = busy ?? (() => false);
+            _beginTurn = beginTurn ?? throw new ArgumentNullException(nameof(beginTurn));
+            _endTurn = endTurn ?? throw new ArgumentNullException(nameof(endTurn));
             _runScript = runScript ?? throw new ArgumentNullException(nameof(runScript));
         }
 
@@ -47,17 +52,24 @@ namespace JameelCopilot.TaskPane.Chat
 
         public async Task LearnAsync()
         {
-            if (_busy() || _surface == null)
+            if (_surface == null)
             {
-                await _runScript("jameelcopilot.setMemoryDraft('', 'Finish the active request first.');");
+                await Draft("", "Learn my style is not available here.");
                 return;
             }
+            var turn = _beginTurn();
+            if (turn == null)
+            {
+                await Draft("", "Finish the active request first.");
+                return;
+            }
+            var token = turn.Value;
             try
             {
-                var samples = await Task.Run(() => _surface.SampleSentEmails(12));
+                var samples = await Task.Run(() => _surface.SampleSentEmails(12), token);
                 if (samples == null || samples.Count == 0)
                 {
-                    await _runScript("jameelcopilot.setMemoryDraft('', 'No sent emails found to analyze yet.');");
+                    await Draft("", "No sent emails found to analyze yet.");
                     return;
                 }
                 var sb = new StringBuilder();
@@ -69,22 +81,38 @@ namespace JameelCopilot.TaskPane.Chat
                 ctx.SystemInstructions = ComposePrompt.LearnStyleInstructions;
                 ctx.Context = sb.ToString();
                 ctx.Temperature = _temperature();
-                var result = await _chat.RunTurnAsync(ctx, "Summarize my personal email writing style as one memory note.", _toolHost, new ChatEventSink(), CancellationToken.None);
-                var note = UserMemoryService.Clean(result.FinalAssistantText);
-                if (result.StopReason != StopReason.Completed || string.IsNullOrEmpty(note))
+                var result = await _chat.RunTurnAsync(ctx, "Summarize my personal email writing style as one memory note.", _toolHost, new ChatEventSink(), token);
+                if (result.StopReason == StopReason.Cancelled)
                 {
-                    await _runScript("jameelcopilot.setMemoryDraft('', 'Could not analyze style right now. Try again.');");
+                    await Draft("", "Stopped.");
                     return;
                 }
-                await _runScript("jameelcopilot.setMemoryDraft(" + JsonConvert.SerializeObject(note) + ", " +
-                    JsonConvert.SerializeObject("Drafted from " + samples.Count + " sent emails - review & press Remember.") + ");");
+                var text = (result.FinalAssistantText ?? "").TrimEnd();
+                var note = UserMemoryService.Clean(text);
+                // A note cut at the length limit would carry the service's notice into every prompt.
+                if (result.StopReason != StopReason.Completed || string.IsNullOrEmpty(note) || text.EndsWith(ApiErrors.CutAtLimit, StringComparison.Ordinal))
+                {
+                    await Draft("", "Could not analyze style right now. Try again.");
+                    return;
+                }
+                await Draft(note, "Drafted from " + samples.Count + " sent emails - review & press Remember.");
+            }
+            catch (OperationCanceledException)
+            {
+                await Draft("", "Stopped.");
             }
             catch (Exception ex)
             {
                 TraceLog.Write("LearnStyle failed: " + ex.GetType().Name, "Jameel Copilot");
-                await _runScript("jameelcopilot.setMemoryDraft('', 'Could not analyze style right now.');");
+                await Draft("", "Could not analyze style right now.");
+            }
+            finally
+            {
+                _endTurn();
             }
         }
 
+        private Task Draft(string note, string status) =>
+            _runScript("jameelcopilot.setMemoryDraft(" + JsonConvert.SerializeObject(note) + ", " + JsonConvert.SerializeObject(status) + ");");
     }
 }
