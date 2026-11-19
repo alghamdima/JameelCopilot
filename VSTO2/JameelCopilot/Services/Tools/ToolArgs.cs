@@ -19,7 +19,10 @@ namespace JameelCopilot.Services.Tools
             using (var reader = new JsonTextReader(new StringReader(json ?? "")) { DateParseHandling = DateParseHandling.None })
             {
                 var args = JObject.Load(reader);
-                if (reader.Read()) throw new JsonReaderException("Additional text after the arguments.");
+                while (reader.Read())   // a comment after the object is fine, as it was for JObject.Parse
+                {
+                    if (reader.TokenType != JsonToken.Comment) throw new JsonReaderException("Additional text after the arguments.");
+                }
                 return args;
             }
         }

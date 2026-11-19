@@ -33,7 +33,7 @@ namespace JameelCopilot.Services.Tools
             JObject obj;
             try
             {
-                obj = JObject.Parse(raw);
+                obj = ToolArgs.Parse(raw);
             }
             catch (Newtonsoft.Json.JsonException ex)
             {

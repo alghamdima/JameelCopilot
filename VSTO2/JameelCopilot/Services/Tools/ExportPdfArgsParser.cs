@@ -15,7 +15,7 @@ namespace JameelCopilot.Services.Tools
             JObject args;
             try
             {
-                args = JObject.Parse(string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson);
+                args = ToolArgs.Parse(string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson);
             }
             catch (JsonException ex)
             {

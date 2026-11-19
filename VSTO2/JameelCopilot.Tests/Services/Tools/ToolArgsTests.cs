@@ -38,9 +38,20 @@ namespace JameelCopilot.Tests.Services.Tools
         }
 
         [Fact]
-        public void SpaceAfterTheObject_IsFine()
+        public void SpaceOrACommentAfterTheObject_IsFine()
         {
             Assert.Equal(1, (int)ToolArgs.Parse("  {\"a\":1}\r\n ")["a"]);
+            Assert.Equal(1, (int)ToolArgs.Parse("{\"a\":1} // done")["a"]);   // JObject.Parse took it too
+        }
+
+        // A PDF titled like a date is a PDF with that title, not refused as "title must be a string".
+        [Fact]
+        public void APdfTitledLikeADate_KeepsItsTitle()
+        {
+            var markdown = "# Notes\n\nText.";
+            var args = ExportPdfArgsParser.Parse("{\"title\":\"2026-11-19T10:00:00\",\"content_markdown\":" + JsonConvert.ToString(markdown) + "}");
+
+            Assert.Equal("2026-11-19T10:00:00", args.Title);
         }
 
         // The dispatcher parses and writes the arguments again before the tool sees them; that must change
