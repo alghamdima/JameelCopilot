@@ -174,9 +174,10 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
   attachment) is a `chip_action` whose prompt and shown line live in
   `QuickActionChip.TryGetPromptChip`. A typed message is always the user's,
   even when it begins like a chip. Its turn is saved as the shown line,
-  marked; so is the request a pane makes when the model used all its tool
-  rounds (`StructuredAnswers.SynthesisRequest`), and not at all when that
-  request got no answer.
+  marked (`StructuredAnswers.ChipLine`); so is the request the service makes
+  when the model used all its tool rounds (a pane's turn runs through
+  `CustomApiChatService.RunChatTurnAsync`, which keeps that request only when
+  it got an answer, at `TurnResult.SynthesisAt`).
 - Instructions for a one-shot answer live in a `Services` class with an
   `Instructions(language)` method and a test (`DraftCoaching`, `InboxTidy`,
   `DayBrief`, `EmailSummary`), never inline in a controller. Header text a

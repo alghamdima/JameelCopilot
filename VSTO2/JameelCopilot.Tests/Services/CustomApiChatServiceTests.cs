@@ -356,6 +356,100 @@ namespace JameelCopilot.Tests.Services
             Assert.Equal(16, _http.Requests.Count);
         }
 
+        // A chat turn that used every tool round with no answer is asked once more, without tools, to
+        // answer from what it found. The request stays in the history only when it got an answer.
+        private void SixteenRoundsWithNoAnswer()
+        {
+            for (var i = 0; i < 16; i++)
+            {
+                _http.QueueSse(HttpStatusCode.OK, Sse(ToolCall(0, "c" + i, "outlook_list_folders", "{}")));
+                _tools.Queue("outlook_list_folders", "[]");
+            }
+        }
+
+        private ConversationContext ChatContext() =>
+            new ConversationContext { SystemInstructions = "S", IncludeWriteTools = Config.WriteToolsEnabled };
+
+        [Fact]
+        public async Task AChatTurnOutOfRounds_IsAnsweredFromWhatItFound()
+        {
+            SixteenRoundsWithNoAnswer();
+            _http.QueueSse(HttpStatusCode.OK, Sse(Text("Here is what I found.")));
+            var ctx = ChatContext();
+
+            var result = await _chat.RunChatTurnAsync(ctx, "hello", _tools, _sink, CancellationToken.None);
+
+            Assert.Equal((StopReason.Completed, "Here is what I found."), (result.StopReason, result.FinalAssistantText));
+            Assert.Equal(StructuredAnswers.SynthesisRequest, (string)ctx.History[result.SynthesisAt]["content"]);
+            Assert.Equal("user", (string)ctx.History[result.SynthesisAt]["role"]);
+            Assert.Null(Body(16)["tools"]);   // the last request offers no tools
+            Assert.False(ctx.UseTools);
+        }
+
+        // An empty answer is the service's error (already shown through the sink), so the turn ends as one.
+        [Fact]
+        public async Task ARequestAnsweredWithNothing_EndsTheTurnAsAnError_AndIsNotKept()
+        {
+            SixteenRoundsWithNoAnswer();
+            _http.QueueSse(HttpStatusCode.OK, Sse(Text("")));
+            var ctx = ChatContext();
+
+            var result = await _chat.RunChatTurnAsync(ctx, "hello", _tools, _sink, CancellationToken.None);
+
+            Assert.Equal(StopReason.Error, result.StopReason);
+            Assert.Equal(-1, result.SynthesisAt);
+            Assert.NotEmpty(_sink.Errors);
+            Assert.DoesNotContain(ctx.History, m => (string)m["content"] == StructuredAnswers.SynthesisRequest);
+        }
+
+        [Fact]
+        public async Task ARequestStopped_EndsTheTurnAsStopped()
+        {
+            SixteenRoundsWithNoAnswer();
+            using (var stop = new CancellationTokenSource())
+            {
+                _http.Queue(_ => { stop.Cancel(); throw new OperationCanceledException(stop.Token); });
+                var ctx = ChatContext();
+
+                var result = await _chat.RunChatTurnAsync(ctx, "hello", _tools, _sink, stop.Token);
+
+                Assert.Equal(StopReason.Cancelled, result.StopReason);
+                Assert.DoesNotContain(ctx.History, m => (string)m["content"] == StructuredAnswers.SynthesisRequest);
+            }
+        }
+
+        [Fact]
+        public async Task ARequestThatFailed_IsTheTurnsOutcome()
+        {
+            SixteenRoundsWithNoAnswer();
+            _http.QueueJson(HttpStatusCode.BadRequest, "{\"error\":{\"message\":\"boom\"}}");
+            var ctx = ChatContext();
+
+            var result = await _chat.RunChatTurnAsync(ctx, "hello", _tools, _sink, CancellationToken.None);
+
+            Assert.Equal(StopReason.Error, result.StopReason);
+            Assert.DoesNotContain(ctx.History, m => (string)m["content"] == StructuredAnswers.SynthesisRequest);
+        }
+
+        [Fact]
+        public async Task ATurnThatAnswered_IsNotAskedAgain()
+        {
+            _http.QueueSse(HttpStatusCode.OK, Sse(Text("hi")));
+
+            var result = await _chat.RunChatTurnAsync(ChatContext(), "hello", _tools, _sink, CancellationToken.None);
+
+            Assert.Equal(("hi", -1), (result.FinalAssistantText, result.SynthesisAt));
+            Assert.Single(_http.Requests);
+        }
+
+        [Fact]
+        public void AChipLine_IsAMarkedUserMessage()
+        {
+            var line = StructuredAnswers.ChipLine("Tidy my inbox.");
+
+            Assert.Equal("{\"type\":\"message\",\"role\":\"user\",\"content\":\"Tidy my inbox.\",\"chip\":true}", line.ToString(Formatting.None));
+        }
+
         // -- failures ---------------------------------------------------------
 
         [Fact]

@@ -85,6 +85,10 @@ namespace JameelCopilot.Services
         /// <summary>Marks a user line Jameel Copilot wrote itself for a chip: it says nothing about the language the user writes in.</summary>
         public const string ChipLineMark = "chip";
 
+        /// <summary>A user line Jameel Copilot wrote itself (a chip's, the round-limit request): marked with ChipLineMark.</summary>
+        public static JObject ChipLine(string text) =>
+            new JObject(new JProperty("type", "message"), new JProperty("role", "user"), new JProperty("content", text ?? ""), new JProperty(ChipLineMark, true));
+
         /// <summary>What a pane asks once more when the model used all its tool rounds with no answer: saved as a chip line.</summary>
         public const string SynthesisRequest = "Using the messages and calendar items already found above, write the complete, concise answer to my original request now (in the language of my original message).";
 

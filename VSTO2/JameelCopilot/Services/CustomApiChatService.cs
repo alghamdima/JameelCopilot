@@ -65,6 +65,31 @@ namespace JameelCopilot.Services
         }
 
         /// <summary>
+        /// A chat turn of a pane (<see cref="RunTurnAsync"/>) that ends with an answer when it can: when
+        /// the model used all its tool rounds with none, it is asked once more, without tools, to answer
+        /// from what it found (<see cref="StructuredAnswers.SynthesisRequest"/>). That request stays in the
+        /// history only when it got an answer, at <see cref="TurnResult.SynthesisAt"/>; one that was
+        /// stopped or failed is the turn's outcome.
+        /// </summary>
+        public async Task<TurnResult> RunChatTurnAsync(
+            ConversationContext context, string userMessage, IToolHost toolHost, ChatEventSink sink, CancellationToken cancellationToken)
+        {
+            var result = await RunTurnAsync(context, userMessage, toolHost, sink, cancellationToken).ConfigureAwait(false);
+            if (result.StopReason != StopReason.MaxRoundsReached || !string.IsNullOrWhiteSpace(result.FinalAssistantText)) return result;
+
+            context.UseTools = false;
+            var before = context.History.Count;
+            var answer = await RunTurnAsync(context, StructuredAnswers.SynthesisRequest, toolHost, sink, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(answer.FinalAssistantText))
+            {
+                answer.SynthesisAt = before;
+                return answer;
+            }
+            context.History.RemoveRange(before, context.History.Count - before);   // no answer: the request is not kept either
+            return answer.StopReason == StopReason.Cancelled || answer.StopReason == StopReason.Error ? answer : result;
+        }
+
+        /// <summary>
         /// One chat turn: sends the conversation, runs the tools the model
         /// asks for (up to 16 rounds) and returns its final answer. Failures
         /// come back in the result with a message fit to show the user.

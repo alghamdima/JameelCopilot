@@ -402,7 +402,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                     result = await _chat.RunTurnAsync(ctx, prompt, _toolHost, sink, _activeCts.Token);
                     if (result.StopReason != StopReason.Error && !string.IsNullOrEmpty(result.FinalAssistantText))
                     {
-                        _store.Append(ChipLine("Translate the selected message."));
+                        _store.Append(StructuredAnswers.ChipLine("Translate the selected message."));
                         _store.Append(HistoryMessage("assistant", result.FinalAssistantText));
                         _chats.Save();
                     }
@@ -421,7 +421,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                     result = await _chat.RunTurnAsync(ctx, isAttachmentChip ? "Summarize the attachment(s)." : "Summarize this email.", _toolHost, sink, _activeCts.Token);
                     if (result.StopReason != StopReason.Error && !string.IsNullOrEmpty(result.FinalAssistantText))
                     {
-                        _store.Append(ChipLine(isAttachmentChip ? "Summarize the attachment(s)." : "Summarize the selected message."));
+                        _store.Append(StructuredAnswers.ChipLine(isAttachmentChip ? "Summarize the attachment(s)." : "Summarize the selected message."));
                         _store.Append(HistoryMessage("assistant", result.FinalAssistantText));
                         _chats.Save();
                     }
@@ -441,31 +441,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                     Memory = _chats.Memory,
                 };
 
-                var synthAt = -1;   // where the round-limit request sits in the history, when it was answered
-                result = await _chat.RunTurnAsync(ctx, userText, _toolHost, sink, _activeCts.Token);
-                if (result.StopReason == StopReason.MaxRoundsReached && string.IsNullOrWhiteSpace(result.FinalAssistantText))
-                {
-                    // Never leave an empty bubble showing only "Emails used (50)" when the model hit MaxToolRounds:
-                    // make one final tool-free synthesis call over the gathered evidence!
-                    ctx.UseTools = false;
-                    var beforeSynth = ctx.History.Count;
-                    var synth = await _chat.RunTurnAsync(
-                        ctx,
-                        StructuredAnswers.SynthesisRequest,
-                        _toolHost,
-                        sink,
-                        _activeCts.Token);
-                    if (!string.IsNullOrWhiteSpace(synth.FinalAssistantText))
-                    {
-                        result = synth;
-                        synthAt = beforeSynth;
-                    }
-                    else
-                    {
-                        ctx.History.RemoveRange(beforeSynth, ctx.History.Count - beforeSynth);   // no answer: the request is not kept either
-                        if (synth.StopReason == StopReason.Cancelled || synth.StopReason == StopReason.Error) result = synth;   // shown as stopped or failed
-                    }
-                }
+                result = await _chat.RunChatTurnAsync(ctx, userText, _toolHost, sink, _activeCts.Token);
 
                 if (result.StopReason != StopReason.Error)
                 {
@@ -474,8 +450,8 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                         // A chip's prompt is Jameel Copilot's own English: kept as the line the user saw, marked so it is
                         // not taken for the language the user writes in (StructuredAnswers.ReplyLanguage).
                         var item = ctx.History[i];
-                        if ((string)item["role"] == "user" && chipId != null && i == initialSnapshot.Count) item = ChipLine(shownUserText);
-                        else if (i == synthAt) item = ChipLine(StructuredAnswers.SynthesisRequest);
+                        if ((string)item["role"] == "user" && chipId != null && i == initialSnapshot.Count) item = StructuredAnswers.ChipLine(shownUserText);
+                        else if (i == result.SynthesisAt) item = StructuredAnswers.ChipLine(StructuredAnswers.SynthesisRequest);
                         _store.Append(item);
                     }
                     _chats.Save();
@@ -601,7 +577,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 var items = InboxPriorities.Parse(answer, candidates);
                 await RunScript("jameelcopilot.showPriorities(" + JsString(id) + ", " +
                                 InboxPriorities.ToJson(items).ToString(Newtonsoft.Json.Formatting.None) + ");");
-                _store.Append(ChipLine("Prioritize my inbox."));
+                _store.Append(StructuredAnswers.ChipLine("Prioritize my inbox."));
                 _store.Append(HistoryMessage("assistant", InboxPriorities.AsText(items)));
                 _chats.Save();
             }
@@ -703,7 +679,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
         // What the chat keeps of a card, so a follow-up question knows it.
         private void KeepCard(string asked, string asText)
         {
-            _store.Append(ChipLine(asked));
+            _store.Append(StructuredAnswers.ChipLine(asked));
             _store.Append(HistoryMessage("assistant", asText));
             _chats.Save();
         }
@@ -849,7 +825,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 var items = InboxTidy.Parse(answer, candidates);
                 _tidy[id] = items;
                 await RunScript("jameelcopilot.showTidy(" + JsString(id) + ", " + InboxTidy.ToJson(items).ToString(Newtonsoft.Json.Formatting.None) + ");");
-                _store.Append(ChipLine("Tidy my inbox."));
+                _store.Append(StructuredAnswers.ChipLine("Tidy my inbox."));
                 _store.Append(HistoryMessage("assistant", InboxTidy.AsText(items)));
                 _chats.Save();
             }
@@ -997,7 +973,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 }
 
                 _drafts[id] = new ReplyDraft { Message = message, Text = text, FollowUp = followUp, Intent = replyIntent };
-                _store.Append(ChipLine(followUp ? "Draft a follow-up to my unanswered email." : "Draft a reply to the selected email."));
+                _store.Append(StructuredAnswers.ChipLine(followUp ? "Draft a follow-up to my unanswered email." : "Draft a reply to the selected email."));
                 _store.Append(HistoryMessage("assistant", text));
                 _chats.Save();
                 await RunScript(ComposeChips.FinalizeScript(id, followUp ? ComposeChips.FollowUpButtons() : ComposeChips.ReplyWindowButtons(), "not in an email yet",
@@ -1026,13 +1002,6 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             return new JObject(new JProperty("type", "message"), new JProperty("role", role), new JProperty("content", text));
         }
 
-        // The user's side of a chip, in Jameel Copilot's words: kept for the chat, not taken for the language the user writes in.
-        private static JObject ChipLine(string text)
-        {
-            var line = HistoryMessage("user", text);
-            line.Add(StructuredAnswers.ChipLineMark, true);
-            return line;
-        }
 
         // A button on a reply draft card.
         private void HandleDraftAction(string id, string what)

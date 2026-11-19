@@ -304,29 +304,7 @@ namespace JameelCopilot.TaskPane.Chat
                 };
 
                 var sink = new WebViewSink(this, assistantId);
-                var synthAt = -1;   // where the round-limit request sits in the history, when it was answered
-                var result = await _chat.RunTurnAsync(ctx, userText, _toolHost, sink, _activeCts.Token);
-                if (result.StopReason == StopReason.MaxRoundsReached && string.IsNullOrWhiteSpace(result.FinalAssistantText))
-                {
-                    ctx.UseTools = false;
-                    var beforeSynth = ctx.History.Count;
-                    var synth = await _chat.RunTurnAsync(
-                        ctx,
-                        StructuredAnswers.SynthesisRequest,
-                        _toolHost,
-                        sink,
-                        _activeCts.Token);
-                    if (!string.IsNullOrWhiteSpace(synth.FinalAssistantText))
-                    {
-                        result = synth;
-                        synthAt = beforeSynth;
-                    }
-                    else
-                    {
-                        ctx.History.RemoveRange(beforeSynth, ctx.History.Count - beforeSynth);   // no answer: the request is not kept either
-                        if (synth.StopReason == StopReason.Cancelled || synth.StopReason == StopReason.Error) result = synth;   // shown as stopped or failed
-                    }
-                }
+                var result = await _chat.RunChatTurnAsync(ctx, userText, _toolHost, sink, _activeCts.Token);
 
                 // Sync newly-appended items (user msg + assistant + tool round-
                 // trips) back into the store so the next turn starts from the
@@ -336,14 +314,8 @@ namespace JameelCopilot.TaskPane.Chat
                 {
                     for (int i = initialSnapshot.Count; i < ctx.History.Count; i++)
                     {
-                        var item = ctx.History[i];
-                        // Jameel Copilot's own request, not the user's words: marked as a chip line.
-                        if (i == synthAt)
-                        {
-                            item = (JObject)item.DeepClone();
-                            item[StructuredAnswers.ChipLineMark] = true;
-                        }
-                        _store.Append(item);
+                        // The round-limit request is Jameel Copilot's own words, not the user's: a chip line.
+                        _store.Append(i == result.SynthesisAt ? StructuredAnswers.ChipLine(StructuredAnswers.SynthesisRequest) : ctx.History[i]);
                     }
                     _chats.Save();
                 }
@@ -430,9 +402,7 @@ namespace JameelCopilot.TaskPane.Chat
                 _reviews[id] = points;
                 await RunScript("jameelcopilot.showReview(" + JsString(id) + ", " + JsString(summary) + ", " +
                                 DraftCoaching.ToJson(points).ToString(Newtonsoft.Json.Formatting.None) + ");");
-                var chipLine = HistoryMessage("user", "Review my draft.");
-                chipLine.Add(StructuredAnswers.ChipLineMark, true);
-                _store.Append(chipLine);
+                _store.Append(StructuredAnswers.ChipLine("Review my draft."));
                 _store.Append(HistoryMessage("assistant", DraftCoaching.AsText(summary, points)));
                 _chats.Save();
             }
@@ -539,12 +509,11 @@ namespace JameelCopilot.TaskPane.Chat
 
                 _drafts[id] = new Draft { Action = action, Instructions = instructions, Text = text, Selection = selection };
                 // The chat keeps what was asked and what Jameel Copilot wrote, so "make it shorter" has something to work on.
-                var askedLine = HistoryMessage("user", ComposeChips.Asked(action, writesReply, instructions));
-                if (action != CustomApiChatService.ActionType.Draft && string.IsNullOrWhiteSpace(instructions))
-                {
-                    askedLine.Add(StructuredAnswers.ChipLineMark, true);
-                }
-                _store.Append(askedLine);
+                var asked = ComposeChips.Asked(action, writesReply, instructions);
+                // A chip pressed with nothing typed says it in Jameel Copilot's words: a chip line.
+                _store.Append(action != CustomApiChatService.ActionType.Draft && string.IsNullOrWhiteSpace(instructions)
+                    ? StructuredAnswers.ChipLine(asked)
+                    : HistoryMessage("user", asked));
                 _store.Append(HistoryMessage("assistant", text));
                 _chats.Save();
                 await RunScript(ComposeChips.FinalizeScript(id,
