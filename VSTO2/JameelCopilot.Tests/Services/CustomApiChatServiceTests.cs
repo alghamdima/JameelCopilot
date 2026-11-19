@@ -340,22 +340,6 @@ namespace JameelCopilot.Tests.Services
             Assert.Equal("InvalidOperationException", (string)JObject.Parse(output)["error"]["code"]);
         }
 
-        [Fact]
-        public async Task SixteenToolRounds_StopsWithMaxRoundsReached()
-        {
-            for (var i = 0; i < 16; i++)
-            {
-                _http.QueueSse(HttpStatusCode.OK, Sse(ToolCall(0, "c" + i, "outlook_list_folders", "{}")));
-                _tools.Queue("outlook_list_folders", "[]");
-            }
-
-            var result = await Ask();
-
-            Assert.Equal(StopReason.MaxRoundsReached, result.StopReason);
-            Assert.Equal(16, result.RoundsUsed);
-            Assert.Equal(16, _http.Requests.Count);
-        }
-
         // The last round answers from what was found: the tools stay defined (the history holds their
         // calls, and some gateways refuse tool messages without them) but tool_choice is "none", under the
         // agent's own prompt. The old second ask ran under the email-rewrite prompt.
@@ -381,22 +365,54 @@ namespace JameelCopilot.Tests.Services
             Assert.Equal(15, _tools.Calls.Count);
         }
 
-        // A gateway that ignores "none" and asks for tools anyway: none is run or shown, and the turn is out of rounds.
-        [Fact]
-        public async Task ToolCallsInTheLastRound_AreNeitherRunNorShown()
+        private void FifteenToolRounds()
         {
-            for (var i = 0; i < 16; i++)
+            for (var i = 0; i < 15; i++)
             {
                 _http.QueueSse(HttpStatusCode.OK, Sse(ToolCall(0, "c" + i, "outlook_list_folders", "{}")));
                 _tools.Queue("outlook_list_folders", "[]");
             }
+        }
+
+        // A gateway that ignores "none" and asks for tools anyway: none is run or shown, and the user is told
+        // there is no answer instead of seeing an empty one.
+        [Fact]
+        public async Task ToolCallsInTheLastRound_AreNeitherRunNorShown_AndSayThereIsNoAnswer()
+        {
+            FifteenToolRounds();
+            _http.QueueSse(HttpStatusCode.OK, Sse(ToolCall(0, "c15", "outlook_list_folders", "{}")));
 
             var result = await Ask();
 
-            Assert.Equal(StopReason.MaxRoundsReached, result.StopReason);
+            Assert.Equal(StopReason.Error, result.StopReason);
             Assert.Equal(15, _tools.Calls.Count);
             Assert.Equal(15, _sink.ToolStarts.Count);
-            Assert.Empty(_sink.Errors);
+            Assert.Equal(new[] { ApiErrors.EmptyAnswer }, _sink.Errors);
+        }
+
+        [Fact]
+        public async Task AnEmptyLastRound_IsAnError()
+        {
+            FifteenToolRounds();
+            _http.QueueSse(HttpStatusCode.OK, Sse(Text("")));
+
+            var result = await Ask();
+
+            Assert.Equal(StopReason.Error, result.StopReason);
+            Assert.Equal(new[] { ApiErrors.EmptyAnswer }, _sink.Errors);
+        }
+
+        // The budget notice allows one more read; on the last round it would contradict "no tool can be called".
+        [Fact]
+        public async Task TheLastRound_CarriesNoBudgetNoticeThatAllowsATool()
+        {
+            FifteenToolRounds();
+            _http.QueueSse(HttpStatusCode.OK, Sse(Text("Done.")));
+
+            await Ask();
+
+            Assert.Contains("CRITICAL TOOL BUDGET NOTICE", (string)Body(14)["messages"][0]["content"]);
+            Assert.DoesNotContain("CRITICAL TOOL BUDGET NOTICE", (string)Body(15)["messages"][0]["content"]);
         }
 
         [Fact]

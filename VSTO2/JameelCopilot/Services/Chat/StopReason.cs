@@ -7,7 +7,6 @@ namespace JameelCopilot.Services.Chat
     {
         Completed,
         Cancelled,
-        MaxRoundsReached,
         Error,
     }
 }

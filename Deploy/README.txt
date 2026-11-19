@@ -463,6 +463,10 @@ rollout. Each line should be true.
       Outlook stays responsive while the search runs (the trace log's
       "SearchMessages fallback ... pruned=" line says how many folders it
       skipped).
+  [ ] Ask something that makes Jameel Copilot search a lot ("Summarize every
+      email about budgets this year, by month"): it ends with an answer, not
+      an error. Its last search round asks the service for tool_choice
+      "none"; a gateway that refuses that value fails here.
   [ ] Today's agenda lists today's meetings with the right times (check one
       repeating meeting, and one occurrence of a repeating meeting moved to
       another time today: it shows once, at its new time). Schedule a meeting on an email shows times; a

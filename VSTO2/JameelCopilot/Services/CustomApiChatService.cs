@@ -66,7 +66,7 @@ namespace JameelCopilot.Services
 
         /// <summary>
         /// One chat turn: sends the conversation, runs the tools the model
-        /// asks for (up to 16 rounds) and returns its final answer. Failures
+        /// asks for (up to 15 rounds; the 16th answers with none) and returns its final answer. Failures
         /// come back in the result with a message fit to show the user.
         /// </summary>
         public async Task<TurnResult> RunTurnAsync(
@@ -116,7 +116,7 @@ namespace JameelCopilot.Services
                         }
                     }
                 }
-                if (context.UseTools && !context.Structured && round >= 6 && messages.Count > 2)
+                if (context.UseTools && !context.Structured && round >= 6 && !lastRound && messages.Count > 2)
                 {
                     var sysWrap = messages[0] as JObject;
                     if (sysWrap != null && (string)sysWrap["role"] == "system")
@@ -128,7 +128,7 @@ namespace JameelCopilot.Services
                 if (lastRound && messages.Count > 0 && messages[0] is JObject lastSys && (string)lastSys["role"] == "system")
                 {
                     lastSys["content"] = ((string)lastSys["content"] ?? "")
-                        + "\n\nLAST ROUND: no tool can be called now. Write the complete answer to the user's request from the messages and calendar items already found, in the language of the user's latest message.";
+                        + "\n\nLAST ROUND: no tool can be called now. Write the complete answer to the user's request from the messages and calendar items already found.";
                 }
                 var body = ChatCompletionsWire.BuildRequest(
                     Config.Model,
@@ -178,7 +178,7 @@ namespace JameelCopilot.Services
                 {
                     if (answer.Text.Length == 0)
                     {
-                        if (lastRound && answer.ToolCalls.Count > 0) break;   // a gateway that ignored "none": out of rounds
+                        // A gateway that ignored "none" asked for tools again: there is no answer to show.
                         return Failed(result, sink, ApiErrors.EmptyAnswer);
                     }
                     sink.OnRoundBoundary();
@@ -213,8 +213,8 @@ namespace JameelCopilot.Services
                 sink.OnRoundBoundary();
             }
 
-            result.StopReason = StopReason.MaxRoundsReached;
-            return result;
+            // Not reached: the last round answers, fails or is stopped.
+            return Failed(result, sink, ApiErrors.EmptyAnswer);
         }
 
         /// <summary>

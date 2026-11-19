@@ -135,7 +135,6 @@ namespace JameelCopilot.Tests.TaskPane.InboxCopilot
             var source = System.IO.File.ReadAllText(JameelCopilot.Tests.Helpers.RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", folder, file));
 
             Assert.Contains("await _chat.RunTurnAsync(ctx, userText, _toolHost, sink, _activeCts.Token);", source);
-            Assert.DoesNotContain("MaxRoundsReached", source);
             Assert.DoesNotContain("ctx.UseTools = false", source);   // the old second ask under the rewrite prompt
             Assert.DoesNotContain("ChipLineMark", source);   // chip lines are made by StructuredAnswers.ChipLine
         }

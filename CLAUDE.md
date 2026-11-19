@@ -177,8 +177,9 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
   marked (`StructuredAnswers.ChipLine`).
 - A chat turn's last tool round (16) answers from what was found: the tools
   stay defined (the history holds their calls) with `tool_choice: "none"`,
-  under the agent prompt. No pane asks the model again in words of its own;
-  `UseTools = false` means a one-shot rewrite and selects `core-rewrite.txt`.
+  under the agent prompt. No pane asks the model again in words of its own.
+  Outside structured answers, `UseTools = false` selects `core-rewrite.txt`
+  (a one-shot rewrite of an email).
 - Instructions for a one-shot answer live in a `Services` class with an
   `Instructions(language)` method and a test (`DraftCoaching`, `InboxTidy`,
   `DayBrief`, `EmailSummary`), never inline in a controller. Header text a
