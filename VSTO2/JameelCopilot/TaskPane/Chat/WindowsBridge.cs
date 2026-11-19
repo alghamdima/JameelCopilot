@@ -59,13 +59,18 @@ namespace JameelCopilot.TaskPane.Chat
             try
             {
                 MeetingProposal chosen = null;
+                string swapped = null;
                 lock (_meetings)
                 {
-                    if (callId != null && _meetings.TryGetValue(callId, out var proposal)) chosen = WithRoomFor(proposal, slot, roomIndex);
+                    if (callId != null && _meetings.TryGetValue(callId, out var proposal)) chosen = WithRoomFor(proposal, slot, roomIndex, out swapped);
                 }
                 if (chosen != null && _surface != null)
                 {
                     opened = _surface.OpenMeetingRequest(chosen, slot);
+                }
+                if (opened && swapped != null)
+                {
+                    _ = _runScript("jameelcopilot.appendAuditRow(" + JsonConvert.SerializeObject(swapped) + ");");
                 }
             }
             catch (Exception ex)
@@ -78,9 +83,11 @@ namespace JameelCopilot.TaskPane.Chat
             }
         }
 
-        // The room picked on the card; one busy at that slot gives way to a room free then, else to Teams.
-        private static MeetingProposal WithRoomFor(MeetingProposal proposal, int slot, int roomIndex)
+        // The room picked on the card; one busy at that slot gives way to a room free then, else to Teams,
+        // and swapped says so, for the user to see before the invitation is sent.
+        private static MeetingProposal WithRoomFor(MeetingProposal proposal, int slot, int roomIndex, out string swapped)
         {
+            swapped = null;
             var chosenRoom = proposal.Room;
             if (roomIndex >= 0 && proposal.RoomOptions != null && roomIndex < proposal.RoomOptions.Count)
             {
@@ -92,10 +99,15 @@ namespace JameelCopilot.TaskPane.Chat
                         ? proposal.SlotFreeRoomValues[slot]?.FirstOrDefault()
                         : null;
                     chosenRoom = !string.IsNullOrEmpty(slotFree) ? slotFree : "Microsoft Teams Meeting";
+                    swapped = opt.Label + " is not free at that time, so the request "
+                        + (string.IsNullOrEmpty(slotFree) ? "is a Teams meeting instead." : "uses " + LabelOf(proposal, slotFree) + " instead.");
                 }
             }
             return proposal.WithRoom(chosenRoom);
         }
+
+        private static string LabelOf(MeetingProposal proposal, string roomValue) =>
+            proposal.RoomOptions?.FirstOrDefault(o => string.Equals(o.Value, roomValue, StringComparison.OrdinalIgnoreCase))?.Label ?? roomValue;
 
         private void OpenMessage(string id)
         {

@@ -21,7 +21,8 @@ namespace JameelCopilot.Tests.TaskPane.Chat
             "\"slots\":[{\"start\":\"2026-11-18T10:00\",\"end\":\"2026-11-18T10:30\",\"free_rooms\":[{\"email\":\"RoomB@example.com\"}]}," +
             "{\"start\":\"2026-11-18T11:00\",\"end\":\"2026-11-18T11:30\"}]," +
             "\"room_options\":[{\"label\":\"Room A\",\"value\":\"RoomA@example.com\",\"free_slots\":[1]}," +
-            "{\"label\":\"Room C\",\"value\":\"RoomC@example.com\",\"free_slots\":[0]}]}";
+            "{\"label\":\"Room C\",\"value\":\"RoomC@example.com\",\"free_slots\":[0]}," +
+            "{\"label\":\"Room B\",\"value\":\"RoomB@example.com\",\"free_slots\":[0]}]}";
 
         private readonly Windows _outlook = new Windows();
         private readonly List<string> _scripts = new List<string>();
@@ -37,13 +38,13 @@ namespace JameelCopilot.Tests.TaskPane.Chat
             new JObject(new JProperty("call", call), new JProperty("slot", slot), new JProperty("room_index", roomIndex));
 
         [Theory]
-        [InlineData(0, -1, "RoomA@example.com")]          // no room picked: the proposal's own
-        [InlineData(0, 1, "RoomC@example.com")]           // the picked room is free then
-        [InlineData(0, 0, "RoomB@example.com")]           // busy then: a room free at that slot
-        [InlineData(1, 1, "Microsoft Teams Meeting")]     // busy then, and no room free: Teams
-        [InlineData(1, 0, "RoomA@example.com")]
-        [InlineData(0, 7, "RoomA@example.com")]           // an index the card never showed
-        public void AMeeting_OpensWithTheRoomFreeAtThatSlot(int slot, int roomIndex, string room)
+        [InlineData(0, -1, "RoomA@example.com", null)]          // no room picked: the proposal's own
+        [InlineData(0, 1, "RoomC@example.com", null)]           // the picked room is free then
+        [InlineData(0, 0, "RoomB@example.com", "Room A is not free at that time, so the request uses Room B instead.")]
+        [InlineData(1, 1, "Microsoft Teams Meeting", "Room C is not free at that time, so the request is a Teams meeting instead.")]
+        [InlineData(1, 0, "RoomA@example.com", null)]
+        [InlineData(0, 7, "RoomA@example.com", null)]           // an index the card never showed
+        public void AMeeting_OpensWithTheRoomFreeAtThatSlot_AndSaysSoWhenItSwapped(int slot, int roomIndex, string room, string note)
         {
             Assert.True(Bridge().Handle("meeting_open", Open("call1", slot, roomIndex)));
 
@@ -54,8 +55,8 @@ namespace JameelCopilot.Tests.TaskPane.Chat
             Assert.Equal(new[] { "sara@example.com" }, opened.Proposal.Attendees);
             Assert.Equal("Goal", opened.Proposal.Agenda);
             Assert.Equal(2, opened.Proposal.Slots.Count);
-            Assert.Equal(2, opened.Proposal.RoomOptions.Count);
-            Assert.Empty(_scripts);
+            Assert.Equal(3, opened.Proposal.RoomOptions.Count);
+            Assert.Equal(note == null ? new string[0] : new[] { "jameelcopilot.appendAuditRow(" + Newtonsoft.Json.JsonConvert.SerializeObject(note) + ");" }, _scripts);
         }
 
         // A room picked on one click is not kept for the next.
@@ -87,12 +88,14 @@ namespace JameelCopilot.Tests.TaskPane.Chat
             Assert.All(_scripts, s => Assert.Equal("jameelcopilot.appendAuditRow(\"The meeting request could not be opened.\");", s));
         }
 
-        [Fact]
-        public void AMeetingOutlookRefuses_SaysSo()
+        [Theory]
+        [InlineData(-1)]
+        [InlineData(0)]   // a swapped room: no word about the room for a window that did not open
+        public void AMeetingOutlookRefuses_SaysSo(int roomIndex)
         {
             _outlook.Result = false;
 
-            Bridge().Handle("meeting_open", Open("call1", 0, -1));
+            Bridge().Handle("meeting_open", Open("call1", 0, roomIndex));
 
             Assert.Single(_outlook.Meetings);
             Assert.Equal("jameelcopilot.appendAuditRow(\"The meeting request could not be opened.\");", Assert.Single(_scripts));

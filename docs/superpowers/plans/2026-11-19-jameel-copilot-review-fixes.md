@@ -74,3 +74,4 @@ The findings are listed under "Follow-ups" in
 | 2 Tool failure check | done |
 | 3 Wrote: line | done |
 | 4 Bridge locks | done (guard; a stress test could not show the race) |
+| 5 Busy room note | done |
