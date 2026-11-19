@@ -452,6 +452,9 @@ rollout. Each line should be true.
       a draft card with those changes. Select one sentence and press
       Shorten: the card says "selected text" and Replace selection changes
       only that sentence.
+  [ ] With WRITE_TOOLS including outlook_create_draft, select an email and
+      ask Jameel Copilot to save a reply to it as a draft: the draft in Drafts
+      has the text above the quoted message, which keeps its formatting.
   [ ] Today's agenda lists today's meetings with the right times (check one
       repeating meeting, and one occurrence of a repeating meeting moved to
       another time today: it shows once, at its new time). Schedule a meeting on an email shows times; a

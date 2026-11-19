@@ -275,21 +275,22 @@ namespace JameelCopilot.Services.Tools
             {
                 try
                 {
-                    Outlook.MailItem draft;
+                    Outlook.MailItem draft = null;
                     if (!string.IsNullOrEmpty(args.InReplyToMessageId))
                     {
                         var entryId = _ids.Resolve(args.InReplyToMessageId);
                         var original = _application.Session.GetItemFromID(entryId) as Outlook.MailItem;
-                        draft = original?.Reply()
-                                ?? (Outlook.MailItem)_application.CreateItem(Outlook.OlItemType.olMailItem);
+                        draft = original?.Reply();
                     }
-                    else
-                    {
-                        draft = (Outlook.MailItem)_application.CreateItem(Outlook.OlItemType.olMailItem);
-                    }
+                    var isReply = draft != null;
+                    if (draft == null) draft = (Outlook.MailItem)_application.CreateItem(Outlook.OlItemType.olMailItem);
 
                     draft.Subject = args.Subject ?? "";
-                    draft.Body = args.BodyPlaintext ?? "";
+                    var text = args.BodyPlaintext ?? "";
+                    // A reply holds the quoted thread: the text goes above it. Not an open window, so no editor.
+                    if (!isReply) draft.Body = text;
+                    else if (draft.BodyFormat == Outlook.OlBodyFormat.olFormatHTML) draft.HTMLBody = ComposeDocument.InsertAtTopOfHtml(draft.HTMLBody, text);
+                    else draft.Body = text + "\r\n\r\n" + (draft.Body ?? "");
                     if (args.To != null && args.To.Count > 0)
                         draft.To = string.Join("; ", args.To);
                     if (args.Cc != null && args.Cc.Count > 0)

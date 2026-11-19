@@ -55,6 +55,21 @@ namespace JameelCopilot.Services.Tools
             return true;
         }
 
+        /// <summary>
+        /// A saved reply no window shows (create_draft): the text goes at the top of its HTML, above
+        /// the quoted message, which keeps its layout. Assigning Body would replace the thread with
+        /// the text alone. The text is escaped: it is the model's, not markup.
+        /// </summary>
+        public static string InsertAtTopOfHtml(string html, string text)
+        {
+            var lines = (text ?? "").Replace("\r\n", "\n").Split('\n');
+            var block = "<div>" + string.Join("<br>", Array.ConvertAll(lines, System.Net.WebUtility.HtmlEncode)) + "</div><br>";
+            html = html ?? "";
+            var body = html.IndexOf("<body", StringComparison.OrdinalIgnoreCase);
+            var open = body < 0 ? -1 : html.IndexOf('>', body);
+            return open < 0 ? block + html : html.Substring(0, open + 1) + block + html.Substring(open + 1);
+        }
+
         /// <summary>Replaces what the user wrote; the signature and the quoted message stay as they are.</summary>
         public static bool ReplaceOwnText(Outlook.Inspector inspector, string text)
         {
