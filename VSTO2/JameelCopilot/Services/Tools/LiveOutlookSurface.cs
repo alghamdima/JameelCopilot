@@ -22,6 +22,7 @@ namespace JameelCopilot.Services.Tools
     {
         private static OrgContextInfo _processCachedOrg;
         private static bool _processOrgLoaded;
+        private static DateTime _processOrgRetryUtc;
         private static List<Tuple<string, string>> _processRoomIdentities;
         private static readonly object _cacheSync = new object();
         private static readonly Dictionary<string, PersonMatch> _personCache =

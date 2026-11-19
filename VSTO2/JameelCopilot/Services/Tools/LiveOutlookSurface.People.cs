@@ -207,6 +207,8 @@ namespace JameelCopilot.Services.Tools
         {
             if (_cachedOrg != null) return _cachedOrg;
             if (_processOrgLoaded) return _cachedOrg = _processCachedOrg;
+            // A lookup that failed (Exchange offline, say) is tried again after a while, not given up for the process.
+            if (DateTime.UtcNow < _processOrgRetryUtc) return null;
             _cachedOrg = Run(() =>
             {
                 try
@@ -296,6 +298,11 @@ namespace JameelCopilot.Services.Tools
                 }
                 catch (COMException) { return null; }
             });
+            if (_cachedOrg == null)
+            {
+                _processOrgRetryUtc = DateTime.UtcNow.AddMinutes(5);
+                return null;
+            }
             _processCachedOrg = _cachedOrg;
             _processOrgLoaded = true;
             return _cachedOrg;
