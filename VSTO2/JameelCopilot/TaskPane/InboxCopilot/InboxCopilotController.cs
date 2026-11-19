@@ -528,80 +528,31 @@ namespace JameelCopilot.TaskPane.InboxCopilot
         /// Ranks the recent unread mail (high / medium / low, with a reason)
         /// and shows it as a card whose rows open the email.
         /// </summary>
-        private async Task RunPrioritizeAsync()
+        /// <summary>"Prioritize my inbox": the recent unread mail ranked under "Needs you", "Can wait" and "For information".</summary>
+        private Task RunPrioritizeAsync() => RunCardAsync("prio", "Prioritize my inbox.", "Reading your recent unread mail...", PrioritizeFailed, async (id, ct) =>
         {
-            if (_turnInFlight || !_isReady || _surface == null) return;
-            _turnInFlight = true;
-            _activeCts = new CancellationTokenSource();
-            var id = "prio_" + (++_nextMessageId);
-            await RunScript("jameelcopilot.setComposerEnabled(false, true);");
-            await RunScript("jameelcopilot.appendUserMessage(" + JsString("Prioritize my inbox.") + ");");
-            await RunScript("jameelcopilot.appendAssistantMessage(" + JsString(id) + ", " + JsString("Reading your recent unread mail...") + ");");
-
-            try
+            var now = DateTimeOffset.Now;
+            // Off the UI thread, as the tools run: a search can wait for an Outlook event on the UI thread.
+            var candidates = await Task.Run(() =>
             {
-                var now = DateTimeOffset.Now;
-                var ct = _activeCts.Token;
-                // Off the UI thread, as the tools run: a search can wait for an Outlook event on the UI thread.
-                var candidates = await Task.Run(() =>
-                {
-                    var unread = _surface.SearchMessages(InboxPriorities.UnreadArgs(now), ct)?.Messages;
-                    var recent = (unread?.Count ?? 0) >= 10 ? null : _surface.SearchMessages(InboxPriorities.RecentArgs(now), ct)?.Messages;
-                    return InboxPriorities.Candidates(unread, recent);
-                }, ct);
+                var unread = _surface.SearchMessages(InboxPriorities.UnreadArgs(now), ct)?.Messages;
+                var recent = (unread?.Count ?? 0) >= 10 ? null : _surface.SearchMessages(InboxPriorities.RecentArgs(now), ct)?.Messages;
+                return InboxPriorities.Candidates(unread, recent);
+            }, ct);
+            if (candidates.Count == 0) throw new CardProblem("Nothing unread in the last 7 days.", isError: false);
 
-                if (candidates.Count == 0)
-                {
-                    await RunScript("jameelcopilot.replaceAssistantText(" + JsString(id) + ", " + JsString("Nothing unread in the last 7 days.") + ");");
-                    await RunScript("jameelcopilot.finalizeAssistantMessage(" + JsString(id) + ", {});");
-                    return;
-                }
+            var answer = await AskForCardAsync(InboxPriorities.Instructions(StructuredAnswers.ReplyLanguage(_store.Snapshot())),
+                StructuredAnswers.MessageList(candidates), "Sort these emails.", PrioritizeFailed, ct);
+            var items = InboxPriorities.Parse(answer, candidates);
+            await RunScript("jameelcopilot.showPriorities(" + JsString(id) + ", " +
+                            InboxPriorities.ToJson(items).ToString(Newtonsoft.Json.Formatting.None) + ");");
+            KeepCard("Prioritize my inbox.", InboxPriorities.AsText(items));
+        });
 
-                var language = StructuredAnswers.ReplyLanguage(_store.Snapshot());
-                var ctx = StructuredAnswers.NewContext(InboxPriorities.Instructions(language),
-                    StructuredAnswers.MessageList(candidates), _chats.Memory);
-                var result = await _chat.RunTurnAsync(ctx, "Sort these emails.", _toolHost, new ChatEventSink(), ct);
-                var answer = StructuredAnswers.ParseObject(result.FinalAssistantText);
+        // -- Cards from a chip: Prioritize, Start my day, Action items, Waiting for a reply, Tidy --
 
-                if (result.StopReason != StopReason.Completed || answer == null)
-                {
-                    var why = result.StopReason == StopReason.Cancelled ? "Stopped."
-                        : result.StopReason == StopReason.Error ? (result.ErrorMessage ?? "The AI service returned an error.")
-                        : "Jameel Copilot could not sort the mail this time. Try again.";
-                    await RunScript("jameelcopilot.replaceAssistantText(" + JsString(id) + ", " + JsString(why) + ");");
-                    await RunScript("jameelcopilot.finalizeAssistantMessage(" + JsString(id) + ", {error:true});");
-                    return;
-                }
-
-                var items = InboxPriorities.Parse(answer, candidates);
-                await RunScript("jameelcopilot.showPriorities(" + JsString(id) + ", " +
-                                InboxPriorities.ToJson(items).ToString(Newtonsoft.Json.Formatting.None) + ");");
-                _store.Append(StructuredAnswers.ChipLine("Prioritize my inbox."));
-                _store.Append(HistoryMessage("assistant", InboxPriorities.AsText(items)));
-                _chats.Save();
-            }
-            catch (OperationCanceledException)
-            {
-                await RunScript("jameelcopilot.replaceAssistantText(" + JsString(id) + ", " + JsString("Stopped.") + ");");
-                await RunScript("jameelcopilot.finalizeAssistantMessage(" + JsString(id) + ", {stopped:true});");
-            }
-            catch (Exception ex)
-            {
-                TraceLog.Write("RunPrioritizeAsync failed: " + ex.GetType().Name, "InboxCopilot");
-                await RunScript("jameelcopilot.replaceAssistantText(" + JsString(id) + ", " + JsString("Jameel Copilot could not sort the mail this time. Try again.") + ");");
-                await RunScript("jameelcopilot.finalizeAssistantMessage(" + JsString(id) + ", {error:true});");
-            }
-            finally
-            {
-                _turnInFlight = false;
-                _activeCts?.Dispose();
-                _activeCts = null;
-                await RunScript("jameelcopilot.setComposerEnabled(true, false);");
-            }
-        }
-
-        // -- Cards from a chip: Start my day, Action items, Waiting for a reply --
-
+        private const string PrioritizeFailed = "Jameel Copilot could not sort the mail this time. Try again.";
+        private const string TidyFailed = "Jameel Copilot could not propose a tidy-up this time. Try again.";
         private const string DayFailed = "Jameel Copilot could not prepare your day this time. Try again.";
         private const string TodosFailed = "Jameel Copilot could not list the action items this time. Try again.";
         private const string WaitingFailed = "Jameel Copilot could not check your sent mail this time. Try again.";
@@ -785,68 +736,20 @@ namespace JameelCopilot.TaskPane.InboxCopilot
         private readonly Dictionary<string, List<TidyItem>> _tidied = new Dictionary<string, List<TidyItem>>(StringComparer.Ordinal);
 
         /// <summary>Proposes "mark read" and "flag" for the recent unread, unflagged mail, as a card the user ticks.</summary>
-        private async Task RunTidyAsync()
+        private Task RunTidyAsync() => RunCardAsync("tidy", "Tidy my inbox.", "Reading your unread mail...", TidyFailed, async (id, ct) =>
         {
-            if (_turnInFlight || !_isReady || _surface == null) return;
-            _turnInFlight = true;
-            _activeCts = new CancellationTokenSource();
-            var id = "tidy_" + (++_nextMessageId);
-            await RunScript("jameelcopilot.setComposerEnabled(false, true);");
-            await RunScript("jameelcopilot.appendUserMessage(" + JsString("Tidy my inbox.") + ");");
-            await RunScript("jameelcopilot.appendAssistantMessage(" + JsString(id) + ", " + JsString("Reading your unread mail...") + ");");
-            try
-            {
-                var ct = _activeCts.Token;
-                var now = DateTimeOffset.Now;
-                var candidates = await Task.Run(() =>
-                    InboxPriorities.Candidates(_surface.SearchMessages(InboxTidy.Args(now), ct)?.Messages, null), ct);
-                if (candidates.Count == 0)
-                {
-                    await RunScript("jameelcopilot.replaceAssistantText(" + JsString(id) + ", " + JsString("Nothing unread and unflagged in the last 14 days.") + ");");
-                    await RunScript("jameelcopilot.finalizeAssistantMessage(" + JsString(id) + ", {});");
-                    return;
-                }
+            var now = DateTimeOffset.Now;
+            var candidates = await Task.Run(() =>
+                InboxPriorities.Candidates(_surface.SearchMessages(InboxTidy.Args(now), ct)?.Messages, null), ct);
+            if (candidates.Count == 0) throw new CardProblem("Nothing unread and unflagged in the last 14 days.", isError: false);
 
-                var ctx = StructuredAnswers.NewContext(InboxTidy.Instructions(StructuredAnswers.ReplyLanguage(_store.Snapshot())),
-                    StructuredAnswers.MessageList(candidates), _chats.Memory);
-                var result = await _chat.RunTurnAsync(ctx, "Propose a tidy-up.", _toolHost, new ChatEventSink(), ct);
-                var answer = StructuredAnswers.ParseObject(result.FinalAssistantText);
-                if (result.StopReason != StopReason.Completed || answer == null)
-                {
-                    var why = result.StopReason == StopReason.Cancelled ? "Stopped."
-                        : result.StopReason == StopReason.Error ? (result.ErrorMessage ?? "The AI service returned an error.")
-                        : "Jameel Copilot could not propose a tidy-up this time. Try again.";
-                    await RunScript("jameelcopilot.replaceAssistantText(" + JsString(id) + ", " + JsString(why) + ");");
-                    await RunScript("jameelcopilot.finalizeAssistantMessage(" + JsString(id) + ", {error:true});");
-                    return;
-                }
-
-                var items = InboxTidy.Parse(answer, candidates);
-                _tidy[id] = items;
-                await RunScript("jameelcopilot.showTidy(" + JsString(id) + ", " + InboxTidy.ToJson(items).ToString(Newtonsoft.Json.Formatting.None) + ");");
-                _store.Append(StructuredAnswers.ChipLine("Tidy my inbox."));
-                _store.Append(HistoryMessage("assistant", InboxTidy.AsText(items)));
-                _chats.Save();
-            }
-            catch (OperationCanceledException)
-            {
-                await RunScript("jameelcopilot.replaceAssistantText(" + JsString(id) + ", " + JsString("Stopped.") + ");");
-                await RunScript("jameelcopilot.finalizeAssistantMessage(" + JsString(id) + ", {stopped:true});");
-            }
-            catch (Exception ex)
-            {
-                TraceLog.Write("RunTidyAsync failed: " + ex.GetType().Name, "InboxCopilot");
-                await RunScript("jameelcopilot.replaceAssistantText(" + JsString(id) + ", " + JsString("Jameel Copilot could not propose a tidy-up this time. Try again.") + ");");
-                await RunScript("jameelcopilot.finalizeAssistantMessage(" + JsString(id) + ", {error:true});");
-            }
-            finally
-            {
-                _turnInFlight = false;
-                _activeCts?.Dispose();
-                _activeCts = null;
-                await RunScript("jameelcopilot.setComposerEnabled(true, false);");
-            }
-        }
+            var answer = await AskForCardAsync(InboxTidy.Instructions(StructuredAnswers.ReplyLanguage(_store.Snapshot())),
+                StructuredAnswers.MessageList(candidates), "Propose a tidy-up.", TidyFailed, ct);
+            var items = InboxTidy.Parse(answer, candidates);
+            _tidy[id] = items;
+            await RunScript("jameelcopilot.showTidy(" + JsString(id) + ", " + InboxTidy.ToJson(items).ToString(Newtonsoft.Json.Formatting.None) + ");");
+            KeepCard("Tidy my inbox.", InboxTidy.AsText(items));
+        });
 
         // "Apply selected" on a tidy card: the ticked changes, from the host's own list.
         private async Task ApplyTidyAsync(string cardId, JArray picks)

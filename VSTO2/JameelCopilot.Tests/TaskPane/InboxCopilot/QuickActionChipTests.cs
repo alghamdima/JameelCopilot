@@ -139,6 +139,21 @@ namespace JameelCopilot.Tests.TaskPane.InboxCopilot
             Assert.DoesNotContain("ChipLineMark", source);   // chip lines are made by StructuredAnswers.ChipLine
         }
 
+        // Every chip whose answer is a card takes the turn, shows its working line and its failure the same
+        // way: through RunCardAsync, not a copy of it (Prioritize and Tidy had their own).
+        [Theory]
+        [InlineData("RunPrioritizeAsync", "prio")]
+        [InlineData("RunDayAsync", "day")]
+        [InlineData("RunTodosAsync", "todos")]
+        [InlineData("RunWaitingAsync", "wait")]
+        [InlineData("RunTidyAsync", "tidy")]
+        public void EachCardChip_RunsThroughTheOneCardRunner(string method, string kind)
+        {
+            var controller = System.IO.File.ReadAllText(JameelCopilot.Tests.Helpers.RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", "InboxCopilot", "InboxCopilotController.cs"));
+
+            Assert.Contains("private Task " + method + "() => RunCardAsync(\"" + kind + "\", ", controller);
+        }
+
         [Fact]
         public void ThePane_KnowsNoChipByItsText()
         {
