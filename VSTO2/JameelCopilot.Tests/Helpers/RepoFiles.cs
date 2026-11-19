@@ -24,11 +24,22 @@ namespace JameelCopilot.Tests.Helpers
         public static string ReadPartialClass(params string[] parts)
         {
             var main = Find(parts);
-            var stem = Path.GetFileNameWithoutExtension(main);
-            var others = Directory.GetFiles(Path.GetDirectoryName(main), stem + ".*.cs")
-                .Where(f => f.EndsWith(".cs", System.StringComparison.OrdinalIgnoreCase)).ToList();
-            if (others.Count == 0) throw new FileNotFoundException("No partial files beside " + main);
-            return string.Concat(new[] { main }.Concat(others).Select(File.ReadAllText));
+            if (PartsBeside(main).Count == 0) throw new FileNotFoundException("No partial files beside " + main);
+            return ReadWithParts(parts);
         }
+
+        /// <summary>
+        /// A source file with its "Name.*.cs" parts, if it has any: a guard on a class reads every part,
+        /// so code moved into a part is not missed. The main file comes first.
+        /// </summary>
+        public static string ReadWithParts(params string[] parts)
+        {
+            var main = Find(parts);
+            return string.Concat(new[] { main }.Concat(PartsBeside(main)).Select(File.ReadAllText));
+        }
+
+        private static System.Collections.Generic.List<string> PartsBeside(string main) =>
+            Directory.GetFiles(Path.GetDirectoryName(main), Path.GetFileNameWithoutExtension(main) + ".*.cs")
+                .Where(f => f.EndsWith(".cs", System.StringComparison.OrdinalIgnoreCase)).OrderBy(f => f, System.StringComparer.Ordinal).ToList();
     }
 }

@@ -70,7 +70,7 @@ namespace JameelCopilot.Tests
         }
 
         private static string AddIn(params string[] parts) =>
-            File.ReadAllText(RepoFiles.Find(new[] { "VSTO2", "JameelCopilot" }.Concat(parts).ToArray()));
+            RepoFiles.ReadWithParts(new[] { "VSTO2", "JameelCopilot" }.Concat(parts).ToArray());   // a class with its parts
 
         private static readonly string[][] Controllers =
         {

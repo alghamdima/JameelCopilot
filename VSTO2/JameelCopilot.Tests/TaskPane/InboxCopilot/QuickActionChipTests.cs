@@ -132,9 +132,10 @@ namespace JameelCopilot.Tests.TaskPane.InboxCopilot
         [InlineData("InboxCopilot", "InboxCopilotController.cs")]
         public void NoPane_AsksTheModelAgainInItsOwnWords(string folder, string file)
         {
-            var source = System.IO.File.ReadAllText(JameelCopilot.Tests.Helpers.RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", folder, file));
+            var source = JameelCopilot.Tests.Helpers.RepoFiles.ReadWithParts("VSTO2", "JameelCopilot", "TaskPane", folder, file);
 
             Assert.Contains("await _chat.RunTurnAsync(ctx, userText, _toolHost, sink, ", source);
+            Assert.DoesNotContain("CancellationToken.None", source.Substring(source.IndexOf("await _chat.RunTurnAsync(ctx, userText, _toolHost, sink, ", System.StringComparison.Ordinal), 120));   // Stop must reach the turn
             Assert.DoesNotContain("ctx.UseTools = false", source);   // the old second ask under the rewrite prompt
             Assert.DoesNotContain("ChipLineMark", source);   // chip lines are made by StructuredAnswers.ChipLine
         }
@@ -157,7 +158,7 @@ namespace JameelCopilot.Tests.TaskPane.InboxCopilot
         [Fact]
         public void ThePane_KnowsNoChipByItsText()
         {
-            var controller = System.IO.File.ReadAllText(JameelCopilot.Tests.Helpers.RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", "InboxCopilot", "InboxCopilotController.cs"));
+            var controller = JameelCopilot.Tests.Helpers.RepoFiles.ReadWithParts("VSTO2", "JameelCopilot", "TaskPane", "InboxCopilot", "InboxCopilotController.cs");
 
             Assert.DoesNotContain("userText.StartsWith(", controller);
             Assert.DoesNotContain("[\"label\"] ==", controller);   // no chip found by its label

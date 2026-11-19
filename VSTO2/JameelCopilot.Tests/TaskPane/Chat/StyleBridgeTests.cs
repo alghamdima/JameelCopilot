@@ -162,7 +162,7 @@ namespace JameelCopilot.Tests.TaskPane.Chat
         [InlineData("InboxCopilot", "InboxCopilotController.cs")]
         public void ClosingEitherPane_CancelsIt(string folder, string file)
         {
-            var source = System.IO.File.ReadAllText(RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", folder, file));
+            var source = RepoFiles.ReadWithParts("VSTO2", "JameelCopilot", "TaskPane", folder, file);
             var dispose = source.Substring(source.IndexOf("public void Dispose()", StringComparison.Ordinal));
 
             Assert.Contains("_style.Cancel();", dispose.Substring(0, dispose.IndexOf("}", StringComparison.Ordinal) + 200));

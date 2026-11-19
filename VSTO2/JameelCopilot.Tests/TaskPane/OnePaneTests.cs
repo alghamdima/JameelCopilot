@@ -19,7 +19,7 @@ namespace JameelCopilot.Tests.TaskPane
     public class OnePaneTests
     {
         private static string Source(params string[] path) =>
-            File.ReadAllText(RepoFiles.Find(new[] { "VSTO2", "JameelCopilot" }.Concat(path).ToArray()));
+            RepoFiles.ReadWithParts(new[] { "VSTO2", "JameelCopilot" }.Concat(path).ToArray());   // a class with its parts
 
         // -- Draft a reply from the Inbox ----------------------------------------
 

@@ -106,7 +106,7 @@ namespace JameelCopilot.Tests.Services.Tools
         [InlineData("InboxCopilot", "InboxCopilotController.cs")]
         public void BothPanes_ShowTheLine(string folder, string file)
         {
-            var source = File.ReadAllText(RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", folder, file));
+            var source = RepoFiles.ReadWithParts("VSTO2", "JameelCopilot", "TaskPane", folder, file);
             var handler = source.Substring(source.IndexOf("public override void OnMailboxChanged(string line)", System.StringComparison.Ordinal));
 
             Assert.Contains("_owner.RunScript(\"jameelcopilot.appendAuditRow(\" + JsString(line) + \");\")", handler.Substring(0, 200));

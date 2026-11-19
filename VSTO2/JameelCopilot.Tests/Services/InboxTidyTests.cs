@@ -69,9 +69,11 @@ namespace JameelCopilot.Tests.Services
         [Fact]
         public void ApplyAndUndo_UseTheHostsList_AndOnlyReadAndFlag()
         {
-            // Apply, Undo and Change are the end of the controller's cards part.
+            // From Apply to the end of Change: Apply, Undo and the one change they make.
             var cards = File.ReadAllText(RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", "InboxCopilot", "InboxCopilotController.Cards.cs"));
-            var apply = cards.Substring(cards.IndexOf("private async Task ApplyTidyAsync(", StringComparison.Ordinal));
+            var start = cards.IndexOf("private async Task ApplyTidyAsync(", StringComparison.Ordinal);
+            var change = cards.IndexOf("private bool Change(TidyItem item, bool apply)", start, StringComparison.Ordinal);
+            var apply = cards.Substring(start, cards.IndexOf("\n        }", change, StringComparison.Ordinal) - start);
 
             Assert.Contains("_tidy.TryGetValue(cardId, out var items)", apply);
             Assert.Contains("items.Where(i => wanted.Contains(i.Message.Id))", apply);

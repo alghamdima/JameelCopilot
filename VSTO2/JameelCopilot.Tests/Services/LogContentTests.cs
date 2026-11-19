@@ -15,7 +15,7 @@ namespace JameelCopilot.Tests.Services
         [InlineData("TaskPane", "InboxCopilot", "InboxCopilotController.cs")]
         public void Controllers_LogNoMessageTextToolArgumentsOrResults(string a, string b, string c)
         {
-            var source = File.ReadAllText(RepoFiles.Find("VSTO2", "JameelCopilot", a, b, c));
+            var source = RepoFiles.ReadWithParts("VSTO2", "JameelCopilot", a, b, c);
 
             // The start of a web message is the user's prompt; arguments and
             // result summaries are mail content.

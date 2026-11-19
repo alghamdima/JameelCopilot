@@ -75,7 +75,7 @@ namespace JameelCopilot.Tests.Services
         [Fact]
         public void TheInboxPane_TakesTheInstructionsFromHere()
         {
-            var controller = File.ReadAllText(RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", "InboxCopilot", "InboxCopilotController.cs"));
+            var controller = RepoFiles.ReadWithParts("VSTO2", "JameelCopilot", "TaskPane", "InboxCopilot", "InboxCopilotController.cs");
 
             Assert.Contains("SystemInstructions = EmailSummary.Instructions(language, attachments: isAttachmentChip),", controller);
             Assert.DoesNotContain("Summarize the email (including", controller);

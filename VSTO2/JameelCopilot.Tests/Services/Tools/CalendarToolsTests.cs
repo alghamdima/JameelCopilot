@@ -282,7 +282,7 @@ namespace JameelCopilot.Tests.Services.Tools
             foreach (var controller in new[] { "ChatController.cs", "InboxCopilotController.cs" })
             {
                 var dir = controller.StartsWith("Chat") ? "Chat" : "InboxCopilot";
-                var source = File.ReadAllText(RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", dir, controller));
+                var source = RepoFiles.ReadWithParts("VSTO2", "JameelCopilot", "TaskPane", dir, controller);
                 Assert.Contains("_windows.Handle(type, payload)", source);
                 Assert.Contains("_windows.Offered(callId, name, ok, resultJson)", source);
                 Assert.DoesNotContain("OpenMeetingRequest(", source);   // only the bridge opens it, from a kept proposal
