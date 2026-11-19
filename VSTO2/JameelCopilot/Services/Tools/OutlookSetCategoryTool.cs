@@ -15,7 +15,7 @@ namespace JameelCopilot.Services.Tools
         public Task<string> ExecuteAsync(string argsJson, IOutlookSurface surface, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
-            var args = JObject.Parse(argsJson ?? "{}");
+            var args = WriteToolAudit.ParseArgs(argsJson ?? "{}");
             var id = (string)args["message_id"];
             var category = (string)args["category"];
             if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(category))

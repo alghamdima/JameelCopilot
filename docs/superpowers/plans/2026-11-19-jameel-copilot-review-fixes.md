@@ -75,13 +75,12 @@ The findings are listed under "Follow-ups" in
 | 3 Wrote: line | done |
 | 4 Bridge locks | done (guard; a stress test could not show the race) |
 | 5 Busy room note | done |
-| 6 Learn my style as a turn | done |
-
-## Found while fixing (not yet done)
-- The tools parse their arguments with `JObject.Parse`, which turns a string
-  that looks like an ISO date into a DateTime; `(string)` then writes it in the
-  PC's calendar (Um Al-Qura). `outlook_set_category` with "2026-11-19T10:00:00"
-  sets a Hijri date as the category. Parse tool arguments with
-  `DateParseHandling.None` (as `StoredJson` does) in every tool.
+| 6 Learn my style | done: its own cancellation (Dispose), one at a time, not during a chat turn (holding the turn broke Chats and the Inbox context; reverted) |
 | 7 Inbox chips by id | done |
 | 8 EmailSummary | done |
+
+## Found while fixing (not yet done)
+- Done for the four write tools (`WriteToolAudit.ParseArgs`): `JObject.Parse`
+  turned "2026-11-19T10:00:00" into "11/19/2026 10:00:00" in a category or a
+  subject. The other tools still use `JObject.Parse`: `ExcelCellCoercer` relies
+  on date tokens to type Excel cells, so changing them is its own piece of work.

@@ -42,17 +42,36 @@ namespace JameelCopilot.Tests.Services.Tools
         }
 
         [Fact]
-        public void ALongCategory_IsShownCut()
+        public void ALongCategory_IsShownCut_NeverInsideAnEmoji()
         {
             var line = WriteToolAudit.Line("outlook_set_category", "{\"category\":\"" + new string('x', 200) + "\"}");
-
             Assert.Equal("Wrote: set the category \"" + new string('x', 60) + "...\" on an email.", line);
+
+            var emoji = WriteToolAudit.Line("outlook_set_category", "{\"category\":\"" + new string('x', 59) + "😀tail\"}");
+            Assert.Equal("Wrote: set the category \"" + new string('x', 59) + "...\" on an email.", emoji);
+        }
+
+        // A value that looks like a date reaches Outlook as the model wrote it, not as a date in the PC's calendar.
+        [Fact]
+        public async System.Threading.Tasks.Task ADateLikeValue_IsWrittenAsTyped()
+        {
+            var surface = new Categories();
+            using (JameelCopilot.Tests.Helpers.TestCultures.ArabicDecimals())
+            {
+                await new OutlookSetCategoryTool().ExecuteAsync("{\"message_id\":\"m1\",\"category\":\"2026-11-19T10:00:00\"}", surface, System.Threading.CancellationToken.None);
+                await new OutlookCreateDraftTool().ExecuteAsync("{\"subject\":\"2026-11-19T10:00:00\",\"body_plaintext\":\"x\"}", surface, System.Threading.CancellationToken.None);
+            }
+
+            Assert.Equal("2026-11-19T10:00:00", surface.Written);
+            Assert.Equal("2026-11-19T10:00:00", surface.Draft.Subject);
         }
 
         private sealed class Categories : MinimalSurface
         {
             public string Written;
+            public CreateDraftArgs Draft;
             public override bool SetCategory(string messageId, string category) { Written = category; return true; }
+            public override CreatedDraft CreateDraft(CreateDraftArgs args) { Draft = args; return new CreatedDraft { DraftId = "d1", Location = "Drafts" }; }
         }
 
         // A write tool an administrator can enable without a line would change the mailbox in silence.
