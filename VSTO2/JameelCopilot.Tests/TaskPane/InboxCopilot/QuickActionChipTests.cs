@@ -38,7 +38,8 @@ namespace JameelCopilot.Tests.TaskPane.InboxCopilot
             var actionItems = QuickActionChip.Groups(1)[0].Chips[2];   // a card with "Add to tasks", not a text answer
             Assert.Equal("action", actionItems.Mode);
             Assert.Equal(QuickActionChip.TodosChipId, actionItems.Id);
-            Assert.Contains("into Arabic", QuickActionChip.Groups(1)[0].Chips[3].Prompt);
+            Assert.True(QuickActionChip.TryGetPromptChip(QuickActionChip.Groups(1)[0].Chips[3].Id, out var translate, out _));
+            Assert.Contains("into Arabic", translate);
 
             var reply = QuickActionChip.Groups(1)[0].Chips[0];
             Assert.Equal("action", reply.Mode);
@@ -93,34 +94,45 @@ namespace JameelCopilot.Tests.TaskPane.InboxCopilot
             Assert.Equal(
                 "{\"label\":\"Draft a reply\",\"mode\":\"action\",\"id\":\"reply\",\"primary\":true}",
                 json[0]["chips"][0].ToString(Newtonsoft.Json.Formatting.None));
-            Assert.Equal("send", (string)json[0]["chips"][1]["mode"]);
-            Assert.StartsWith("Summarize the selected message", (string)json[0]["chips"][1]["prompt"]);
-            Assert.Null(json[0]["chips"][1]["id"]);
+            Assert.Equal("{\"label\":\"Summarize\",\"mode\":\"action\",\"id\":\"summarize\"}", json[0]["chips"][1].ToString(Newtonsoft.Json.Formatting.None));
             Assert.Equal("fill", (string)json[2]["chips"][2]["mode"]);
         }
 
-        // The Inbox pane knows these chips by how their prompt begins; a chip whose text drifted would lose its handling.
+        // These chips are known by id, never by text: a typed message that begins like one is the user's own.
         [Theory]
-        [InlineData(1, "This email", "Summarize", QuickActionChip.SummarizeStart)]
-        [InlineData(1, "This email", "Translate", QuickActionChip.TranslateStart)]
-        [InlineData(1, "This email", "Schedule a meeting", QuickActionChip.ScheduleStart)]
-        [InlineData(0, "My mailbox", "Prepare for my next meeting", QuickActionChip.PrepMeetingStart)]
-        public void TheChipsThePaneHandles_BeginWithTheirKnownStart(int selected, string group, string label, string start)
+        [InlineData(1, "This email", "Summarize", QuickActionChip.SummarizeChipId, "Summarize the selected message", "Summarize this email.")]
+        [InlineData(1, "This email", "Translate", QuickActionChip.TranslateChipId, "Translate the main message body", "Translate the selected email.")]
+        [InlineData(0, "My mailbox", "Prepare for my next meeting", QuickActionChip.PrepMeetingChipId, "Find my next upcoming meeting", "Prepare for my next meeting.")]
+        public void TheChipsThePaneRuns_AreActions_WithTheirPromptKeptByTheHost(int selected, string group, string label, string id, string promptStart, string shownLine)
         {
             var chip = QuickActionChip.Groups(selected).Single(g => g.Title == group).Chips.Single(c => c.Label == label);
 
-            Assert.Equal("send", chip.Mode);
-            Assert.StartsWith(start, chip.Prompt, System.StringComparison.Ordinal);
+            Assert.Equal(("action", id, null), (chip.Mode, chip.Id, chip.Prompt));
+            Assert.True(QuickActionChip.TryGetPromptChip(id, out var prompt, out var shown));
+            Assert.StartsWith(promptStart, prompt, System.StringComparison.Ordinal);
+            Assert.Equal(shownLine, shown);
         }
 
         [Fact]
-        public void ThePane_MatchesNoChipTextOfItsOwn()
+        public void TheOtherChips_AreRunAsCardsOrSent()
+        {
+            var schedule = QuickActionChip.Groups(1)[0].Chips.Single(c => c.Label == "Schedule a meeting");
+            Assert.Equal(("action", QuickActionChip.ScheduleChipId), (schedule.Mode, schedule.Id));
+            Assert.Equal("{\"label\":\"Summarize attachment\",\"mode\":\"action\",\"id\":\"summarize_attachment\"}", QuickActionChip.AttachmentChip().ToString(Newtonsoft.Json.Formatting.None));
+            Assert.True(QuickActionChip.TryGetPromptChip(QuickActionChip.AttachmentChipId, out var attachment, out _));
+            Assert.StartsWith("Summarize the attached file(s)", attachment);
+            Assert.False(QuickActionChip.TryGetPromptChip(QuickActionChip.ReplyChipId, out _, out _));
+            Assert.False(QuickActionChip.TryGetPromptChip(null, out _, out _));
+        }
+
+        [Fact]
+        public void ThePane_KnowsNoChipByItsText()
         {
             var controller = System.IO.File.ReadAllText(JameelCopilot.Tests.Helpers.RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", "InboxCopilot", "InboxCopilotController.cs"));
 
-            Assert.DoesNotContain("userText.StartsWith(\"", controller);
-            foreach (var start in new[] { QuickActionChip.SummarizeStart, QuickActionChip.TranslateStart, QuickActionChip.ScheduleStart, QuickActionChip.PrepMeetingStart, QuickActionChip.AttachmentStart })
-                Assert.DoesNotContain(start, controller);
+            Assert.DoesNotContain("userText.StartsWith(", controller);
+            Assert.DoesNotContain("[\"label\"] ==", controller);   // no chip found by its label
+            Assert.Contains("QuickActionChip.TryGetPromptChip(chipId, out var prompt, out var shown)) _ = StartTurnAsync(prompt, shown, chipId);", controller);
         }
     }
 }

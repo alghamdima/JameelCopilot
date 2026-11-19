@@ -42,13 +42,38 @@ namespace JameelCopilot.TaskPane.InboxCopilot
         public string Id { get; set; }
         public bool Primary { get; set; }
 
-        // InboxCopilotController.StartTurnAsync knows these chips by how their prompt
-        // begins, and a typed message that begins the same way is treated alike.
-        internal const string SummarizeStart = "Summarize the selected message and the rest of its conversation thread.";
-        internal const string TranslateStart = "Translate the main message body of the selected email";
-        internal const string ScheduleStart = "Help me schedule a meeting about the selected email";
-        internal const string PrepMeetingStart = "Find my next upcoming meeting in my calendar today or tomorrow.";
-        internal const string AttachmentStart = "Summarize the attached file(s) on the selected email";
+        /// <summary>The chip that opens the meeting setup card for the selected email (or a new meeting).</summary>
+        public const string ScheduleChipId = "schedule_setup";
+
+        // Chips the pane runs as a chat turn with a prompt of its own. They are known by id, never by
+        // text, so a typed message that begins like one is the user's own question.
+        public const string SummarizeChipId = "summarize";
+        public const string TranslateChipId = "translate";
+        public const string AttachmentChipId = "summarize_attachment";
+        public const string PrepMeetingChipId = "prep_meeting";
+
+        // The prompt each sends, and the line the chat shows for it.
+        private static readonly Dictionary<string, (string Prompt, string Shown)> PromptChips = new Dictionary<string, (string, string)>
+        {
+            [SummarizeChipId] = ("Summarize the selected message and the rest of its conversation thread.", "Summarize this email."),
+            [TranslateChipId] = ("Translate the main message body of the selected email (ignore classification footers and signatures): into English if the main body is written in Arabic, into Arabic if the main body is written in any other language. Give the translation only, and keep names, numbers and dates as they are.", "Translate the selected email."),
+            [AttachmentChipId] = ("Summarize the attached file(s) on the selected email concisely, highlighting key figures, decisions, and action items.", "Summarize the attachment(s)."),
+            [PrepMeetingChipId] = ("Find my next upcoming meeting in my calendar today or tomorrow. Run at most 2 targeted searches in my recent mail of the last 30 days using distinctive subject words or the organizer's name, read the top 3 to 5 most relevant messages, and immediately brief me: what it is about, what was agreed, what is still open, and what I should prepare.", "Prepare for my next meeting."),
+        };
+
+        /// <summary>The prompt and the shown line of a chip the pane runs as a chat turn.</summary>
+        internal static bool TryGetPromptChip(string id, out string prompt, out string shown)
+        {
+            prompt = shown = null;
+            if (id == null || !PromptChips.TryGetValue(id, out var chip)) return false;
+            prompt = chip.Prompt;
+            shown = chip.Shown;
+            return true;
+        }
+
+        /// <summary>The "Summarize attachment" chip, added when the selected email has attachments.</summary>
+        internal static JObject AttachmentChip() =>
+            ChipJson(new QuickActionChip { Label = "Summarize attachment", Mode = "action", Id = AttachmentChipId });
 
         /// <summary>
         /// The chips for what is selected, in groups: the selected email (or
@@ -62,10 +87,10 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             {
                 groups.Add(new QuickActionGroup("This email",
                     new QuickActionChip { Label = "Draft a reply", Mode = "action", Id = ReplyChipId, Primary = true },
-                    Send("Summarize", SummarizeStart),
+                    new QuickActionChip { Label = "Summarize", Mode = "action", Id = SummarizeChipId },
                     new QuickActionChip { Label = "Action items", Mode = "action", Id = TodosChipId },
-                    Send("Translate", TranslateStart + " (ignore classification footers and signatures): into English if the main body is written in Arabic, into Arabic if the main body is written in any other language. Give the translation only, and keep names, numbers and dates as they are."),
-                    Send("Schedule a meeting", ScheduleStart + " (default 1 hour, excluding 12:30-13:30 break; To/sender as Required and any CC as Optional). Before checking calendars, briefly confirm with me: 1) duration (1 hour default) and room vs Microsoft Teams, and 2) if there are CC recipients on the email, whether to check their calendar availability too or keep them Optional without checking their calendars.")));
+                    new QuickActionChip { Label = "Translate", Mode = "action", Id = TranslateChipId },
+                    new QuickActionChip { Label = "Schedule a meeting", Mode = "action", Id = ScheduleChipId }));
             }
             else if (selectionCount >= 2)
             {
@@ -82,7 +107,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 Send("Unread", "Summarize all my unread messages. Group by sender or topic. Be concise."),
                 Send("Today", "Show me everything I received today, grouped by sender. Highlight anything that looks urgent."),
                 Send("Today's agenda", "List my meetings today in order from my calendar: time, subject, who, where. Point out clashes and gaps longer than an hour."),
-                Send("Prepare for my next meeting", PrepMeetingStart + " Run at most 2 targeted searches in my recent mail of the last 30 days using distinctive subject words or the organizer's name, read the top 3 to 5 most relevant messages, and immediately brief me: what it is about, what was agreed, what is still open, and what I should prepare.")));
+                new QuickActionChip { Label = "Prepare for my next meeting", Mode = "action", Id = PrepMeetingChipId }));
 
             groups.Add(new QuickActionGroup("Reports",
                 Report("Week digest", "Summarize what came into my Inbox over the past 7 days. Group by sender or topic. Highlight urgent items and emails I'm directly addressed in."),
@@ -99,14 +124,16 @@ namespace JameelCopilot.TaskPane.InboxCopilot
         {
             return new JArray(groups.Select(g => new JObject(
                 new JProperty("title", g.Title),
-                new JProperty("chips", new JArray(g.Chips.Select(c =>
-                {
-                    var chip = new JObject(new JProperty("label", c.Label), new JProperty("mode", c.Mode));
-                    if (c.Prompt != null) chip.Add("prompt", c.Prompt);
-                    if (c.Id != null) chip.Add("id", c.Id);
-                    if (c.Primary) chip.Add("primary", true);
-                    return chip;
-                }))))));
+                new JProperty("chips", new JArray(g.Chips.Select(ChipJson))))));
+        }
+
+        private static JObject ChipJson(QuickActionChip c)
+        {
+            var chip = new JObject(new JProperty("label", c.Label), new JProperty("mode", c.Mode));
+            if (c.Prompt != null) chip.Add("prompt", c.Prompt);
+            if (c.Id != null) chip.Add("id", c.Id);
+            if (c.Primary) chip.Add("primary", true);
+            return chip;
         }
 
         private static QuickActionChip Send(string label, string prompt)

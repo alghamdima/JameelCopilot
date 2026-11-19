@@ -83,3 +83,4 @@ The findings are listed under "Follow-ups" in
   PC's calendar (Um Al-Qura). `outlook_set_category` with "2026-11-19T10:00:00"
   sets a Hijri date as the category. Parse tool arguments with
   `DateParseHandling.None` (as `StoredJson` does) in every tool.
+| 7 Inbox chips by id | done |

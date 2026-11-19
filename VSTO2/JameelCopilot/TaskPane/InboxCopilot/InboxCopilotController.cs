@@ -316,27 +316,15 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                     var newMeetingChip = new JObject(
                         new JProperty("label", "+ New meeting"),
                         new JProperty("mode", "action"),
-                        new JProperty("id", "schedule_setup"));
+                        new JProperty("id", QuickActionChip.ScheduleChipId));
                     mChips.Insert(Math.Min(1, mChips.Count), newMeetingChip);
                 }
                 else if (effectiveSelCount == 1 && hasSelection && chips.Count > 0 && chips[0] is JObject emailGroup && emailGroup["chips"] is JArray eChips)
                 {
-                    foreach (var ch in eChips.OfType<JObject>())
-                    {
-                        if ((string)ch["label"] == "Schedule a meeting")
-                        {
-                            ch["mode"] = "action";
-                            ch["id"] = "schedule_setup";
-                            ch.Remove("prompt");
-                        }
-                    }
                     var firstMsg = sel.Messages[0];
                     if (firstMsg.Attachments != null && firstMsg.Attachments.Count > 0)
                     {
-                        eChips.Insert(Math.Min(2, eChips.Count), new JObject(
-                            new JProperty("label", "Summarize attachment"),
-                            new JProperty("mode", "send"),
-                            new JProperty("prompt", QuickActionChip.AttachmentStart + " concisely, highlighting key figures, decisions, and action items.")));
+                        eChips.Insert(Math.Min(2, eChips.Count), QuickActionChip.AttachmentChip());
                     }
                     eChips.Insert(Math.Min(1, eChips.Count), new JObject(
                         new JProperty("label", "\u2713 Approve"),
@@ -370,7 +358,8 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             }
         }
 
-        private async Task StartTurnAsync(string userText, string displayOverride = null)
+        // chipId: a chip the pane runs as a turn (QuickActionChip.TryGetPromptChip); null for what the user typed.
+        private async Task StartTurnAsync(string userText, string displayOverride = null, string chipId = null)
         {
             TraceLog.Write(">> StartTurnAsync inFlight=" + _turnInFlight + " ready=" + _isReady, "InboxCopilot");
             if (_turnInFlight || string.IsNullOrWhiteSpace(userText) || !_isReady)
@@ -381,26 +370,10 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             _turnInFlight = true;
             _activeCts = new CancellationTokenSource();
 
-            var isTranslateChip = userText.StartsWith(QuickActionChip.TranslateStart, StringComparison.Ordinal);
-            var isSummarizeChip = userText.StartsWith(QuickActionChip.SummarizeStart, StringComparison.Ordinal);
-            var isAttachmentChip = userText.StartsWith(QuickActionChip.AttachmentStart, StringComparison.Ordinal);
-            var isScheduleChip = userText.StartsWith(QuickActionChip.ScheduleStart, StringComparison.Ordinal);
-            if (isScheduleChip)
-            {
-                _turnInFlight = false;
-                _activeCts?.Dispose();
-                _activeCts = null;
-                _ = ShowScheduleSetupCardAsync();
-                return;
-            }
-            var isPrepMeetingChip = userText.StartsWith(QuickActionChip.PrepMeetingStart, StringComparison.Ordinal);
-            var shownUserText = !string.IsNullOrEmpty(displayOverride) ? displayOverride
-                : isTranslateChip ? "Translate the selected email."
-                : isSummarizeChip ? "Summarize this email."
-                : isAttachmentChip ? "Summarize the attachment(s)."
-                : isScheduleChip ? "Schedule a meeting for this email."
-                : isPrepMeetingChip ? "Prepare for my next meeting."
-                : userText;
+            var isTranslateChip = chipId == QuickActionChip.TranslateChipId;
+            var isSummarizeChip = chipId == QuickActionChip.SummarizeChipId;
+            var isAttachmentChip = chipId == QuickActionChip.AttachmentChipId;
+            var shownUserText = !string.IsNullOrEmpty(displayOverride) ? displayOverride : userText;
             await RunScript("jameelcopilot.appendUserMessage(" + JsString(shownUserText) + ");");
             await RunScript("jameelcopilot.setComposerEnabled(false, true);");
             var assistantId = "asst_" + (++_nextMessageId);
@@ -514,7 +487,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 var finalText = (result.FinalAssistantText ?? "").Trim();
                 var canReply = false;
                 if (result.StopReason == StopReason.Completed && finalText.Length > 0 && !_mailboxOnlyMode
-                    && !isSummarizeChip && !isAttachmentChip && !isScheduleChip && !isPrepMeetingChip
+                    && !isSummarizeChip && !isAttachmentChip && chipId != QuickActionChip.PrepMeetingChipId
                     && IsDraftLikeAnswer(userText, finalText, isTranslateChip))
                 {
                     var selMsg = await Task.Run(() => _surface?.GetCurrentSelection(includeFullBodies: false, maxItems: 1)?.Messages?.FirstOrDefault());
@@ -563,12 +536,15 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 case "reply_approve": _ = RunReplyDraftAsync(null, followUp: false, replyIntent: "approve"); break;
                 case "reply_clarify": _ = RunReplyDraftAsync(null, followUp: false, replyIntent: "clarify"); break;
                 case "reply_decline": _ = RunReplyDraftAsync(null, followUp: false, replyIntent: "decline"); break;
-                case "schedule_setup": _ = ShowScheduleSetupCardAsync(); break;
+                case QuickActionChip.ScheduleChipId: _ = ShowScheduleSetupCardAsync(); break;
                 case QuickActionChip.PrioritizeChipId: _ = RunPrioritizeAsync(); break;
                 case QuickActionChip.TidyChipId: _ = RunTidyAsync(); break;
                 case QuickActionChip.DayChipId: _ = RunDayAsync(); break;
                 case QuickActionChip.TodosChipId: _ = RunTodosAsync(); break;
                 case QuickActionChip.WaitingChipId: _ = RunWaitingAsync(); break;
+                default:
+                    if (QuickActionChip.TryGetPromptChip(chipId, out var prompt, out var shown)) _ = StartTurnAsync(prompt, shown, chipId);
+                    break;
             }
         }
 
