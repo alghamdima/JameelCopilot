@@ -56,17 +56,22 @@ namespace JameelCopilot.Services.Tools
                         catch (COMException) { /* no occurrence that day */ }
                     }
                     // An occurrence moved to another time or day is one of the pattern's exceptions; the
-                    // pattern's own day and time do not find it.
-                    try
+                    // pattern's own day and time do not find it. Only exceptions whose original date is
+                    // within a week of the period are opened: a long series keeps years of them.
+                    Outlook.Exceptions exceptions = null;
+                    try { exceptions = pattern.Exceptions; } catch (COMException) { }
+                    foreach (Outlook.Exception exception in (System.Collections.IEnumerable)exceptions ?? new object[0])
                     {
-                        foreach (Outlook.Exception exception in pattern.Exceptions)
+                        try
                         {
                             if (exception.Deleted) continue;
+                            var original = exception.OriginalDate;
+                            if (original < from.Date.AddDays(-7) || original > to.Date.AddDays(7)) continue;
                             var moved = exception.AppointmentItem;
                             if (moved != null && moved.Start < to && moved.End > from && seen.Add(moved.Start)) found.Add(ToEvent(moved));
                         }
+                        catch (COMException) { /* one damaged exception does not hide the others */ }
                     }
-                    catch (COMException) { }
                     if (found.Count >= 200) break;
                 }
 
@@ -157,8 +162,10 @@ namespace JameelCopilot.Services.Tools
         internal enum TeamsStep { Wait, Click, Stop }
 
         internal const int TeamsTickMs = 500;
-        internal const int TeamsMaxTicks = 16;            // 8 seconds, then the user adds Teams by hand if it is missing
-        internal const int TeamsProviderWaitTicks = 6;    // 3 seconds for Outlook's own link before a press
+        internal const int TeamsMaxTicks = 24;            // 12 seconds, then the user adds Teams by hand if it is missing
+        // 6 seconds for Outlook's own link before a press: a cold Teams add-in can take a few seconds,
+        // and a press while it adds the link takes the link off. Not knowable from here; checked by hand.
+        internal const int TeamsProviderWaitTicks = 12;
         private const int TeamsMaxTries = 2;
 
         /// <summary>
