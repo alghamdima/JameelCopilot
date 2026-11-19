@@ -38,6 +38,7 @@ namespace JameelCopilot.TaskPane.Chat
         private readonly ChatsBridge _chats;
         private readonly RulesBridge _rules;
         private readonly WindowsBridge _windows;
+        private readonly StyleBridge _style;
         private readonly Outlook.Inspector _inspector;
         private readonly Dictionary<string, Draft> _drafts = new Dictionary<string, Draft>(StringComparer.Ordinal);
 
@@ -77,6 +78,7 @@ namespace JameelCopilot.TaskPane.Chat
                 prompts, () => { if (_isReady && !_isDisposed) PushContextStripFromSurface(); });
             _rules = new RulesBridge(surface, RunScript);
             _windows = new WindowsBridge(surface, RunScript);
+            _style = new StyleBridge(surface, _chat, _toolHost, () => _prefs.Temperature, () => _isDisposed || !_isReady || _turnInFlight, RunScript);
             _inspector = inspector;
         }
 
@@ -174,7 +176,7 @@ namespace JameelCopilot.TaskPane.Chat
                     return;
                 }
 
-                if (_chats.Handle(type, payload) || _rules.Handle(type, payload) || _windows.Handle(type, payload))
+                if (_chats.Handle(type, payload) || _rules.Handle(type, payload) || _windows.Handle(type, payload) || _style.Handle(type, payload))
                 {
                     return;
                 }
@@ -207,9 +209,6 @@ namespace JameelCopilot.TaskPane.Chat
                         break;
                     case "insert_text":
                         InsertAnswer((string)payload?["text"]);
-                        break;
-                    case "learn_style":
-                        _ = RunLearnStyleAsync();
                         break;
                     case "schedule_search":
                         _ = StartTurnAsync("Schedule meeting \"" + ((string)payload?["subject"] ?? "Meeting") + "\" for " + ((string)payload?["duration"] ?? "60") + " minutes.");
@@ -374,7 +373,6 @@ namespace JameelCopilot.TaskPane.Chat
         // -- Review (coaching) -------------------------------------------------
 
         // Structured answers are JSON for Jameel Copilot's screen: nothing of them streams to the page.
-        private sealed class QuietSink : ChatEventSink { }
 
         // The points of each review card, kept here: Apply uses these, never text from the page.
         private readonly Dictionary<string, List<CoachPoint>> _reviews = new Dictionary<string, List<CoachPoint>>(StringComparer.Ordinal);
@@ -400,7 +398,7 @@ namespace JameelCopilot.TaskPane.Chat
                 var language = StructuredAnswers.ReplyLanguage(_store.Snapshot(), "the language the draft is written in");
                 var ctx = StructuredAnswers.NewContext(DraftCoaching.Instructions(language),
                     ComposePrompt.Context(compose, includeDraft: true), _chats.Memory);
-                var result = await _chat.RunTurnAsync(ctx, "Review my draft.", _toolHost, new QuietSink(), _activeCts.Token);
+                var result = await _chat.RunTurnAsync(ctx, "Review my draft.", _toolHost, new ChatEventSink(), _activeCts.Token);
                 var answer = StructuredAnswers.ParseObject(result.FinalAssistantText);
                 if (result.StopReason != StopReason.Completed || answer == null)
                 {
@@ -682,47 +680,6 @@ namespace JameelCopilot.TaskPane.Chat
             catch (Exception ex)
             {
                 TraceLog.Write("PushPeopleHintsAsync error: " + ex.GetType().Name, "ChatController");
-            }
-        }
-
-        private async Task RunLearnStyleAsync()
-        {
-            if (_isDisposed || !_isReady || _surface == null || _turnInFlight)
-            {
-                await RunScript("jameelcopilot.setMemoryDraft('', 'Finish the active request first.');");
-                return;
-            }
-            try
-            {
-                var samples = await Task.Run(() => _surface.SampleSentEmails(12));
-                if (samples == null || samples.Count == 0)
-                {
-                    await RunScript("jameelcopilot.setMemoryDraft('', 'No sent emails found to analyze yet.');");
-                    return;
-                }
-                var sb = new System.Text.StringBuilder();
-                for (int i = 0; i < samples.Count; i++)
-                {
-                    sb.Append("--- Sent sample ").Append(i + 1).Append(" ---\n").Append(samples[i]).Append("\n\n");
-                }
-                var ctx = CustomApiChatService.NewActionContext(CustomApiChatService.ActionType.Custom);
-                ctx.SystemInstructions = ComposePrompt.LearnStyleInstructions;
-                ctx.Context = sb.ToString();
-                ctx.Temperature = _prefs.Temperature;
-                var result = await _chat.RunTurnAsync(ctx, "Summarize my personal email writing style as one memory note.", _toolHost, new QuietSink(), CancellationToken.None);
-                var note = UserMemoryService.Clean(result.FinalAssistantText);
-                if (result.StopReason != StopReason.Completed || string.IsNullOrEmpty(note))
-                {
-                    await RunScript("jameelcopilot.setMemoryDraft('', 'Could not analyze style right now. Try again.');");
-                    return;
-                }
-                await RunScript("jameelcopilot.setMemoryDraft(" + JsString(note) + ", " +
-                    JsString("Drafted from " + samples.Count + " sent emails - review & press Remember.") + ");");
-            }
-            catch (Exception ex)
-            {
-                TraceLog.Write("RunLearnStyleAsync failed: " + ex.GetType().Name, "ChatController");
-                await RunScript("jameelcopilot.setMemoryDraft('', 'Could not analyze style right now.');");
             }
         }
 

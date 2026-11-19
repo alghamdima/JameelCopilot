@@ -50,6 +50,12 @@ namespace JameelCopilot.Services.Tools
         bool OpenMessage(string messageId);
     }
 
+    /// <summary>The user's own text from recent sent emails, for "Learn my style".</summary>
+    public interface IStyleSurface
+    {
+        IReadOnlyList<string> SampleSentEmails(int max);
+    }
+
     public sealed class ComposeStateResult
     {
         public string Subject { get; set; }

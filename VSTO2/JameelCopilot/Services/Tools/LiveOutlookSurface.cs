@@ -21,7 +21,7 @@ namespace JameelCopilot.Services.Tools
     /// graceful defaults (null/empty) so the tool layer can surface a
     /// structured <c>{"error":...}</c> back to the model.
     /// </summary>
-    public sealed class LiveOutlookSurface : IOutlookSurface, ICalendarSurface, IPeopleSurface, IRuleSurface, IOrgSurface, IWindowSurface
+    public sealed class LiveOutlookSurface : IOutlookSurface, ICalendarSurface, IPeopleSurface, IRuleSurface, IOrgSurface, IWindowSurface, IStyleSurface
     {
         private static OrgContextInfo _processCachedOrg;
         private static bool _processOrgLoaded;

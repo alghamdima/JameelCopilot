@@ -158,6 +158,11 @@ Decision: A now (owner, 2026-11-19). B stays open if one part keeps growing.
   window. Check the top-level `error` property instead.
 - A busy room is swapped for a free one, or for Teams, without telling the
   user (`WindowsBridge.WithRoomFor`). Product decision.
+- "Learn my style" (found in Phase 3 review, existed before): an answer cut at
+  the length limit is drafted with the `ApiErrors.CutAtLimit` text in the note;
+  the request is not marked as a running turn, so a chat turn can overlap it;
+  it runs with `CancellationToken.None`, so Stop and closing the pane do not
+  cancel it; with no surface it says "Finish the active request first."
 
 ## Always / Never
 - Always: behaviour unchanged; one phase per commit; guards keep their
@@ -171,7 +176,7 @@ Decision: A now (owner, 2026-11-19). B stays open if one part keeps growing.
 | --- | --- |
 | 1 Dead code | done: net 59 lines removed; 1256 tests green, 0 warnings |
 | 2 WindowsBridge | done: about 150 duplicated lines gone; 1267 tests green (11 new), 0 warnings; mutations in the room choice and the copy caught |
-| 3 StyleBridge | pending |
+| 3 StyleBridge | done: `RunLearnStyleAsync` once, over a new `IStyleSurface`; 1273 tests green (6 new, it had none), 0 warnings; mutation in the busy check caught |
 | 4 One RunScript | pending |
 | 5 Chip texts | pending |
 | 6 Surface partials | pending |

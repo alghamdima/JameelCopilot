@@ -417,6 +417,7 @@
     <Compile Include="TaskPane\Chat\ChatsBridge.cs" />
     <Compile Include="TaskPane\Chat\RulesBridge.cs" />
     <Compile Include="TaskPane\Chat\WindowsBridge.cs" />
+    <Compile Include="TaskPane\Chat\StyleBridge.cs" />
     <Compile Include="TaskPane\Chat\ComposeChips.cs" />
     <Compile Include="TaskPane\Chat\ExportBridge.cs" />
     <Compile Include="TaskPane\Chat\PrefsBridge.cs" />
