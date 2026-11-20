@@ -7,3 +7,4 @@ date_utc	commit	evaluator	model	passed	checks	rounds	characters	tokens_in	tokens
 2026-11-20T12:32:01Z	fccb232	-	qwen/qwen3.8-27b	39	39	30	928943	249838	5870	-	2026-11-20-153201.md	end of Phase 2 (in-turn budget at 48,000, later a guard at 200,000)
 2026-11-20T13:00:51Z	-	-	qwen/qwen3.8-27b	46	46	35	1128914	303467	8321	-	2026-11-20-160051.md	Phase 3 period summary, before fd122a8; two scenarios added
 2026-11-20T13:14:15Z	-	-	qwen/qwen3.8-27b	46	46	36	1246767	340095	8036	-	2026-11-20-161415.md	Phase 3 review fixes, before 68bd095
+2026-11-20T13:59:48Z	33d1f99	bcbd5c9953db	qwen/qwen3.8-27b	46	46	39	1272346	341479	9080	-	2026-11-20-165947.md	-
