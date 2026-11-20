@@ -44,8 +44,8 @@ namespace JameelCopilot.Services.Tools
                         new JProperty("has_attachments", m.Attachments != null && m.Attachments.Count > 0));
                     if (includeBodies)
                     {
-                        item.Add("body_plaintext", m.BodyPlaintext ?? "");
-                        item.Add("body_truncated", m.BodyTruncated);
+                        item.Add("body_plaintext", MailText.ForModel(m.BodyPlaintext, m.Subject, keepThread: true, out var cut));
+                        item.Add("body_truncated", m.BodyTruncated || cut);
                     }
                     else
                     {

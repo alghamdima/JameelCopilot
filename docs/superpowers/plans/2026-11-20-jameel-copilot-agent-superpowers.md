@@ -93,6 +93,13 @@ multi-turn scenarios, with no score lower than the Phase 1 baseline.
 - Test seams: `MailTextTests` (cases in both languages), read tool tests.
 - Blocked by: Phase 1.
 
+- Result (2026-11-20): `MailText` (clean, and cut at 8,000 with a notice);
+  bulk reads drop quoted history, one email keeps its thread. Evals 39 / 39;
+  per request 31.0k characters against 30.7k: the eval mailbox's bodies are
+  small, so this step shows on real mail (32 KB a body before), not here.
+  Run-to-run variation on the evals is about 10 % (extra search rounds):
+  compare steps on more than one run.
+
 #### Step 2.2: earlier turns as records (S)
 - At a turn's start the service replaces earlier turns' tool results with a
   one-line record per call (tool, ids and subjects found), so "open the
@@ -144,6 +151,7 @@ multi-turn scenarios, with no score lower than the Phase 1 baseline.
 | Body cap (owner) | 8,000 characters after cleaning, marked "truncated" | A long email fits once its quoted history is gone |
 | Evals (owner) | xUnit `Category=Eval`, `JC_EVAL=1`, real loop and settings, fake mailbox, run by the owner on a company PC | Only the real model can show compaction kept quality |
 | Fixed part first (owner, 2026-11-20, after the baseline) | Step 2.0 trims the tool definitions before the approved steps | 70 % of a request is the tool definitions and the prompt, re-sent every round |
+| Quoted history (found at 2.1's pickup) | Dropped in bulk reads (`outlook_read_messages`) only; one email (`read_message`, the selection) keeps its thread, cleaned and cut at 8,000; forwards always keep it | `pane-inbox.txt` relies on a selected email's body carrying its thread ("summarize this thread"); in a bulk read the quoted messages are mostly in the set |
 | Constants, not settings | 200 emails, batches of 30, the context budget live in code | No installer change in this plan |
 
 ## Not yet specified

@@ -29,6 +29,8 @@ namespace JameelCopilot.Services.Tools
                 return Task.FromResult(BuildError("not_found", "Message " + id + " not found"));
             }
 
+            // One email: its thread stays, cleaned and cut at MailText.MaxChars.
+            var body = MailText.ForModel(detail.BodyPlaintext, detail.Subject, keepThread: true, out var cut);
             var json = new JObject(
                 new JProperty("id", detail.Id ?? ""),
                 new JProperty("subject", detail.Subject ?? ""),
@@ -36,8 +38,8 @@ namespace JameelCopilot.Services.Tools
                 new JProperty("to", new JArray((detail.To ?? new string[0]).Cast<object>())),
                 new JProperty("cc", new JArray((detail.Cc ?? new string[0]).Cast<object>())),
                 new JProperty("received_at", detail.ReceivedAt.ToString("o")),
-                new JProperty("body_plaintext", detail.BodyPlaintext ?? ""),
-                new JProperty("body_truncated", detail.BodyTruncated),
+                new JProperty("body_plaintext", body),
+                new JProperty("body_truncated", detail.BodyTruncated || cut),
                 new JProperty("attachments", new JArray(
                     (detail.Attachments ?? new AttachmentSummary[0]).Select(a =>
                     {

@@ -376,6 +376,7 @@
     <Compile Include="Services\Tools\LiveOutlookSurface.cs" />
     <Compile Include="Services\Tools\WriteToolAudit.cs" />
     <Compile Include="Services\Tools\ToolArgs.cs" />
+    <Compile Include="Services\Tools\MailText.cs" />
     <Compile Include="Services\EmailSummary.cs" />
     <Compile Include="Services\Tools\LiveOutlookSurface.Calendar.cs" />
     <Compile Include="Services\Tools\LiveOutlookSurface.Export.cs" />

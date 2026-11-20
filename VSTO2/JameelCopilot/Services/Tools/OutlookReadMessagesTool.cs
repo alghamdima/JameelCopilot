@@ -59,8 +59,9 @@ namespace JameelCopilot.Services.Tools
                             new JProperty("to", new JArray((m.To ?? new string[0]).Cast<object>())),
                             new JProperty("cc", new JArray((m.Cc ?? new string[0]).Cast<object>())),
                             new JProperty("received_at", m.ReceivedAt.ToString("o")),
-                            new JProperty("body_plaintext", m.BodyPlaintext ?? ""),
-                            new JProperty("body_truncated", m.BodyTruncated),
+                            // Many emails at once: each without the earlier messages it quotes, which are mostly in the set too.
+                            new JProperty("body_plaintext", MailText.ForModel(m.BodyPlaintext, m.Subject, keepThread: false, out var cut)),
+                            new JProperty("body_truncated", m.BodyTruncated || cut),
                             new JProperty("attachments", new JArray((m.Attachments ?? new AttachmentSummary[0]).Select(a =>
                             {
                                 var attObj = new JObject(

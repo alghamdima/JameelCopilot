@@ -73,7 +73,7 @@ namespace JameelCopilot.Services.Tools
                         new JProperty("additionalProperties", false))),
 
                 BuildToolEntry("outlook_read_message",
-                    "Read one message by id: its plain-text body (cut at 32 KB) and, with include_full_body, the text of .docx, .xlsx, .pptx, .pdf, .txt and .csv attachments.",
+                    "Read one message by id: its plain-text body with the thread it quotes (cut at 8,000 characters) and, with include_full_body, the text of .docx, .xlsx, .pptx, .pdf, .txt and .csv attachments.",
                     new JObject(
                         new JProperty("type", "object"),
                         new JProperty("required", new JArray("message_id")),
@@ -113,7 +113,7 @@ namespace JameelCopilot.Services.Tools
                         new JProperty("additionalProperties", false))),
 
                 BuildToolEntry("outlook_read_messages",
-                    "Read several messages by id in one call, instead of many outlook_read_message calls. "
+                    "Read several messages by id in one call, instead of many outlook_read_message calls; each body comes without the earlier messages it quotes (cut at 8,000 characters). "
                     + "Keep to about 25 long bodies; for an export over many messages, work from the search metadata and snippets instead.",
                     new JObject(
                         new JProperty("type", "object"),
@@ -248,7 +248,7 @@ namespace JameelCopilot.Services.Tools
                         new JProperty("type", "object"),
                         new JProperty("properties", new JObject(
                             new JProperty("include_full_bodies", new JObject(
-                                new JProperty("type","boolean"), new JProperty("description", "Full bodies (up to 32 KB) instead of 200-character snippets."))),
+                                new JProperty("type","boolean"), new JProperty("description", "Full bodies (up to 8,000 characters) instead of 200-character snippets."))),
                             new JProperty("max_items", new JObject(
                                 new JProperty("type","integer"),
                                 new JProperty("minimum",1),
