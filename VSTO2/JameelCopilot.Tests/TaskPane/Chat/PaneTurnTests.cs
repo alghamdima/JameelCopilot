@@ -19,7 +19,7 @@ namespace JameelCopilot.Tests.TaskPane.Chat
         });
 
         [Fact]
-        public async Task ASecondTurn_WaitsForTheFirstToEnd()
+        public async Task ASecondTurn_IsRefusedWhileTheFirstRuns()
         {
             var turn = NewTurn();
 
@@ -76,9 +76,12 @@ namespace JameelCopilot.Tests.TaskPane.Chat
 
             Assert.DoesNotContain("setComposerEnabled", controller);
             Assert.DoesNotContain("new CancellationTokenSource", controller);
-            Assert.Equal(turns, System.Text.RegularExpressions.Regex.Matches(controller, @"_turn\.TryBegin\(\)").Count);
-            Assert.Equal(turns, System.Text.RegularExpressions.Regex.Matches(controller, @"await _turn\.EndAsync\(\);").Count);
-            Assert.Contains("_turn.Stop();", controller);
+            Assert.Equal(turns, Count(controller, @"_turn\.TryBegin\(\)"));
+            Assert.Equal(turns, Count(controller, @"await _turn\.ComposerOffAsync\(\);"));
+            Assert.Equal(turns, Count(controller, @"await _turn\.EndAsync\(\);"));
+            Assert.Equal(2, Count(controller, @"_turn\.Stop\(\);"));   // the page's Stop, and Dispose
         }
+
+        private static int Count(string source, string pattern) => System.Text.RegularExpressions.Regex.Matches(source, pattern).Count;
     }
 }

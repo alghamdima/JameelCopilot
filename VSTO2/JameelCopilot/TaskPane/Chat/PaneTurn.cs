@@ -7,7 +7,9 @@ namespace JameelCopilot.TaskPane.Chat
     /// <summary>
     /// The one turn a pane runs at a time (a chat turn, a draft, a review, a
     /// card): the gate, the token Stop cancels, and the composer switched off
-    /// while it runs and on again after.
+    /// while it runs and on again after. Learn my style runs on its own
+    /// (StyleBridge) and does not start while a turn runs. Used on the UI
+    /// thread, where the pane's turns start and end.
     /// </summary>
     internal sealed class PaneTurn
     {

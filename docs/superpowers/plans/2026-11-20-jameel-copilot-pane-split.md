@@ -78,6 +78,12 @@ still reach the running turn.
 ## Not yet specified
 - Phase 4: fog until Phases 2-3 land (which fields Stop, Dispose and the
   selection debounce read); researched at its pickup.
+- Follow-up, outside this plan (a behaviour change; found in Phase 4's
+  review, there before it): a PDF export started while a turn runs gets
+  that turn's token. The turn's end disposes it, and the export's
+  `ct.Register` then throws on .NET Framework (the user sees "export
+  failed"); Stop on the chat also cancels the export. The export wants a
+  token of its own.
 
 ## Always / Never
 - Always: moves are byte-identical; behaviour changes only in Phase 1 (and
