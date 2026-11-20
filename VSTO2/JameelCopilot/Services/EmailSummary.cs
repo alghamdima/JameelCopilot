@@ -17,7 +17,8 @@ namespace JameelCopilot.Services
             : "Summarize the email (including its quoted conversation thread and any extracted attachment content) concisely in " + language + ". Highlight: (1) Key points, (2) Decisions or status, (3) Action items / asks. Use clean bullet points. Do not search other unrelated emails.";
 
         /// <summary>
-        /// The email as data: its header lines, its body, then each attachment and the text read
+        /// The email as data: its header lines, its body (cleaned, with its thread, cut at
+        /// MailText.MaxChars), then each attachment and the text read
         /// from it. What the sender wrote in a header is kept on one line, so a subject cannot
         /// add a "From:" line of its own (as StructuredAnswers does for the cards).
         /// </summary>
@@ -37,7 +38,7 @@ namespace JameelCopilot.Services
                 + "\nCc: " + string.Join("; ", (message.Cc ?? new string[0]).Select(StructuredAnswers.OneLine))
                 + "\nReceived: " + message.ReceivedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
                 + "\nSubject: " + StructuredAnswers.OneLine(message.Subject)
-                + "\n\n" + (message.BodyPlaintext ?? "") + attachments;
+                + "\n\n" + MailText.ForModel(message.BodyPlaintext, message.Subject, keepThread: true, out _) + attachments;
         }
     }
 }

@@ -62,7 +62,7 @@ namespace JameelCopilot.Services
             var cc = message?.Cc != null && message.Cc.Count > 0
                 ? " | Cc: " + StructuredAnswers.OneLine(string.Join("; ", message.Cc))
                 : "";
-            var body = message?.BodyPlaintext ?? "";
+            var body = MailText.ForModel(message?.BodyPlaintext, message?.Subject, keepThread: true, out _);
             if (message?.Attachments != null)
             {
                 var attSb = new StringBuilder();

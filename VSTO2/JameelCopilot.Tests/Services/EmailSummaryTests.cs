@@ -81,5 +81,20 @@ namespace JameelCopilot.Tests.Services
             Assert.DoesNotContain("Summarize the email (including", controller);
             Assert.DoesNotContain("Summarize the attached file(s) of this email", controller);
         }
+
+        // The Summarize chip reads the email as the tools do: cleaned, and cut at MailText's limit with a notice.
+        [Fact]
+        public void TheEmail_IsCleanedAndCut()
+        {
+            var context = EmailSummary.Context(new MessageDetail
+            {
+                From = "Sara", Subject = "Report",
+                BodyPlaintext = "Start" + (char)0x200B + " of the report. " + string.Concat(Enumerable.Repeat("A line of the long quarterly report text. ", 600)),
+            });
+
+            Assert.Contains("Start of the report.", context);
+            Assert.Contains(MailText.CutNotice, context);
+            Assert.True(context.Length < MailText.MaxChars + 400);
+        }
     }
 }

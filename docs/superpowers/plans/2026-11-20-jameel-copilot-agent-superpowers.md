@@ -181,6 +181,7 @@ multi-turn scenarios, with no score lower than the Phase 1 baseline.
   the selected email raw (up to 32 KB) through `EmailSummary.Context` and
   `DayBrief.EmailContext`; `MailText.Clean` and the cap belong there too.
   A small step of its own after 2.3 (those prompts have their own tests).
+  Done 2026-11-20: both go through `MailText.ForModel` with the thread kept.
 - A general sub-agent (`jc_delegate`, a task in its own context): fog until
   the evals show where turns fail.
 
