@@ -1,0 +1,158 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+using JameelCopilot.Services;
+using JameelCopilot.Services.Chat;
+using JameelCopilot.Services.Prefs;
+using JameelCopilot.Tests.Helpers;
+using Xunit;
+
+namespace JameelCopilot.Tests.Evals
+{
+    /// <summary>
+    /// Runs <see cref="EvalScenarios"/> against the real model with the PC's
+    /// real settings (the MSI's, on the company network), through the real
+    /// loop and tools over <see cref="EvalMailbox"/>, as the Inbox pane would.
+    /// Writes out\evals\&lt;time&gt;.md: each scenario's checks, rounds and
+    /// size, and the answers. It measures; it does not fail on a low score.
+    /// Run: set JC_EVAL=1, then .\tools\Build.ps1 -Test -Filter "Category=Eval".
+    /// </summary>
+    [Collection("Config")]
+    public class EvalRun
+    {
+        private sealed class EvalFactAttribute : FactAttribute
+        {
+            public EvalFactAttribute()
+            {
+                if (Environment.GetEnvironmentVariable("JC_EVAL") != "1") Skip = "Evals run against the real model: set JC_EVAL=1 on a company PC.";
+            }
+        }
+
+        [EvalFact]
+        [Trait("Category", "Eval")]
+        public async Task TheAgent_OnTheEvalMailbox()
+        {
+            using (new ConfigStateScope(MachineSettings.ReadFromRegistry()))
+            using (var chat = new CustomApiChatService())
+            {
+                Assert.True(Config.IsConfigured, Config.Problem);
+                var runs = new List<(EvalScenario Scenario, List<EvalTurnRecord> Records)>();
+                foreach (var scenario in EvalScenarios.All)
+                {
+                    runs.Add((scenario, await RunAsync(chat, scenario)));
+                }
+
+                var path = Path.Combine(Path.GetDirectoryName(RepoFiles.Find("CLAUDE.md")), "out", "evals",
+                    DateTime.Now.ToString("yyyy-MM-dd-HHmmss", CultureInfo.InvariantCulture) + ".md");
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllText(path, Report(runs), new UTF8Encoding(false));
+                Console.WriteLine("Eval report: " + path);
+            }
+        }
+
+        // One scenario as one session: each turn goes on from the history the last one left.
+        private static async Task<List<EvalTurnRecord>> RunAsync(CustomApiChatService chat, EvalScenario scenario)
+        {
+            var host = new RecordingHost(new OutlookToolHost(new EvalMailbox(), includeWriteTools: false));
+            var history = new List<JObject>();
+            var records = new List<EvalTurnRecord>();
+            foreach (var turn in scenario.Turns)
+            {
+                host.Called.Clear();
+                var ctx = new ConversationContext
+                {
+                    SystemInstructions = SystemPromptBuilder.Pane("inbox") + "\n\n" + SystemPromptBuilder.Pane("reports"),
+                    History = history,
+                    IncludeWriteTools = false,
+                    Temperature = ResponseStyles.TemperatureFor(new UserPrefsService(null).Style),
+                };
+                var result = await chat.RunTurnAsync(ctx, turn.Ask, host, new ChatEventSink(), CancellationToken.None);
+                records.Add(new EvalTurnRecord
+                {
+                    Ask = turn.Ask,
+                    Answer = result.FinalAssistantText ?? "",
+                    Tools = host.Called.ToList(),
+                    Rounds = result.RoundsUsed,
+                    RequestChars = result.RequestChars,
+                    PromptTokens = result.PromptTokens,
+                    CompletionTokens = result.CompletionTokens,
+                    Error = result.StopReason == StopReason.Error ? result.ErrorMessage : null,
+                });
+                if (result.StopReason == StopReason.Error) break;
+            }
+            return records;
+        }
+
+        internal static string Report(IReadOnlyList<(EvalScenario Scenario, List<EvalTurnRecord> Records)> runs)
+        {
+            string N(int? n) => n?.ToString("N0", CultureInfo.InvariantCulture) ?? "-";
+            var grades = runs.Select(r => EvalGrader.Grade(r.Scenario, r.Records)).ToList();
+            var all = runs.SelectMany(r => r.Records).ToList();
+            var md = new StringBuilder();
+            md.AppendLine("# Jameel Copilot evals, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + ", model " + Config.Model);
+            md.AppendLine();
+            md.AppendLine("Checks passed: **" + grades.Sum(g => g.Count(c => c.Passed)) + " / " + grades.Sum(g => g.Count) + "**. "
+                + "Characters sent: **" + N(all.Sum(r => r.RequestChars)) + "**. Tokens in/out: "
+                + N(Total(all.Select(r => r.PromptTokens))) + " / " + N(Total(all.Select(r => r.CompletionTokens))) + ".");
+            md.AppendLine();
+            md.AppendLine("| Scenario | Checks | Rounds per turn | Characters per turn |");
+            md.AppendLine("| --- | --- | --- | --- |");
+            for (var i = 0; i < runs.Count; i++)
+            {
+                var r = runs[i];
+                md.AppendLine("| " + r.Scenario.Id + " | " + grades[i].Count(c => c.Passed) + "/" + grades[i].Count + " | "
+                    + string.Join(", ", r.Records.Select(x => x.Rounds)) + " | " + string.Join(", ", r.Records.Select(x => N(x.RequestChars))) + " |");
+            }
+            md.AppendLine();
+            md.AppendLine("## Failed checks");
+            md.AppendLine();
+            for (var i = 0; i < runs.Count; i++)
+            {
+                foreach (var c in grades[i].Where(c => !c.Passed)) md.AppendLine("- " + runs[i].Scenario.Id + ", turn " + c.Turn + ": " + c.Label);
+                foreach (var e in runs[i].Records.Where(x => x.Error != null)) md.AppendLine("- " + runs[i].Scenario.Id + ": failed: " + e.Error);
+            }
+            md.AppendLine();
+            md.AppendLine("## Answers (fake mailbox)");
+            foreach (var r in runs)
+            {
+                foreach (var t in r.Records)
+                {
+                    md.AppendLine();
+                    md.AppendLine("### " + r.Scenario.Id + ": " + t.Ask);
+                    md.AppendLine("Tools: " + (t.Tools.Count == 0 ? "none" : string.Join(", ", t.Tools)));
+                    md.AppendLine();
+                    md.AppendLine(string.Join("\n", (t.Answer.Length == 0 ? "(no answer)" : t.Answer).Split('\n').Select(l => "> " + l)));
+                }
+            }
+            return md.ToString();
+        }
+
+        private static int? Total(IEnumerable<int?> counts)
+        {
+            var reported = counts.Where(c => c.HasValue).ToList();
+            return reported.Count == 0 ? (int?)null : reported.Sum(c => c.Value);
+        }
+
+        // The real tools, with the names of the calls they ran (a round runs its calls in parallel).
+        private sealed class RecordingHost : IToolHost
+        {
+            private readonly IToolHost _inner;
+
+            public RecordingHost(IToolHost inner) => _inner = inner;
+
+            public List<string> Called { get; } = new List<string>();
+
+            public Task<string> DispatchAsync(string toolName, string argsJson, CancellationToken ct)
+            {
+                lock (Called) Called.Add(toolName);
+                return _inner.DispatchAsync(toolName, argsJson, ct);
+            }
+        }
+    }
+}
