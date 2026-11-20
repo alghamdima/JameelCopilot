@@ -22,6 +22,8 @@ namespace JameelCopilot.Services
         public const int MaxBatchTopics = 8;
         public const int MaxTopics = 12;
         public const int MaxIdsPerTopic = 10;
+        public const int MaxReplies = 20;
+        public const int MergeGroup = 8;       // parts per merge request; more are merged in levels
 
         // Tokens one email costs in a batch, roughly (its header and excerpt), for the estimate the user sees.
         public const int TokensPerEmail = 400;
@@ -75,8 +77,22 @@ namespace JameelCopilot.Services
                 .Take(maxTopics));
             var replies = new JArray((answer?["needs_reply"] as JArray ?? new JArray()).OfType<JObject>()
                 .Where(r => r["id"]?.Type == JTokenType.String && known.Contains((string)r["id"]))
+                .GroupBy(r => (string)r["id"]).Select(g => g.First())
+                .Take(MaxReplies)
                 .Select(r => new JObject(new JProperty("id", (string)r["id"]), new JProperty("why", StructuredAnswers.Field(r, "why", 200)))));
             return new JObject(new JProperty("topics", topics), new JProperty("needs_reply", replies));
+        }
+
+        /// <summary>When a merge fails: the parts' topics taken in turn (each part's first, then each part's second), so no part is left out.</summary>
+        public static JObject Interleave(IReadOnlyList<JObject> parts, ISet<string> known)
+        {
+            var lists = parts.Select(p => (p["topics"] as JArray ?? new JArray()).ToList()).ToList();
+            var turns = Enumerable.Range(0, lists.Count == 0 ? 0 : lists.Max(l => l.Count))
+                .SelectMany(i => lists.Where(l => i < l.Count).Select(l => l[i]));
+            var side = new JObject(
+                new JProperty("topics", new JArray(turns)),
+                new JProperty("needs_reply", new JArray(parts.SelectMany(p => p["needs_reply"] as JArray ?? new JArray()))));
+            return Keep(side, known, MaxTopics);
         }
 
         private static IEnumerable<string> Ids(JToken ids, ISet<string> known) =>

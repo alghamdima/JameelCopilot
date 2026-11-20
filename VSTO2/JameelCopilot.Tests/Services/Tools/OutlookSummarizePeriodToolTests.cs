@@ -45,7 +45,7 @@ namespace JameelCopilot.Tests.Services.Tools
         }
 
         private static async Task<JObject> Run(OutlookSummarizePeriodTool tool, string args, CancellationToken ct = default(CancellationToken)) =>
-            JObject.Parse(await tool.ExecuteAsync(args, new EvalMailbox(), ct));
+            ToolArgs.Parse(await tool.ExecuteAsync(args, new EvalMailbox(), ct));   // dates as written, not turned into local DateTime
 
         [Fact]
         public async Task APeriod_IsSummarisedFromCounts_AndTopicsWithOnlyTheHostsIds()
@@ -96,15 +96,95 @@ namespace JameelCopilot.Tests.Services.Tools
         [Fact]
         public async Task AboveTheLimit_TheUserIsAskedFirst()
         {
-            var first = await Run(Tool(askAbove: 5), Args(30));
+            var tool = Tool(askAbove: 5);
+            var args = Args(30);
+
+            var first = await Run(tool, args);
 
             Assert.Equal("needs_confirmation", (string)first["status"]);
             Assert.True((int)first["estimated_tokens"] > 0);
             Assert.Empty(_asked);
 
-            var agreed = await Run(Tool(askAbove: 5), Args(30, confirmed: true));
+            var agreed = await Run(tool, args.Replace("\"include_automated\": false", "\"include_automated\": false, \"confirmed\": true"));
 
             Assert.NotNull(agreed["topics"]);
+        }
+
+        // confirmed:true counts only after the tool itself gave the estimate for that period.
+        [Fact]
+        public async Task Confirmed_OnTheFirstCall_StillAsks()
+        {
+            var result = await Run(Tool(askAbove: 5), Args(30, confirmed: true));
+
+            Assert.Equal("needs_confirmation", (string)result["status"]);
+            Assert.Empty(_asked);
+        }
+
+        // As a search reads them: "+03:00" is the same moment in UTC, not three hours later.
+        [Fact]
+        public async Task Dates_AreReadInUtc()
+        {
+            var result = await Run(Tool(), "{\"date_from\":\"2026-11-13T00:00:00+03:00\",\"date_to\":\"2026-11-20T00:00:00+03:00\",\"language\":\"English\"}");
+
+            Assert.StartsWith("2026-11-12T21:00:00", (string)result["period"]["from"]);
+        }
+
+        [Fact]
+        public async Task ManyParts_AreMergedInLevels()
+        {
+            var tool = new OutlookSummarizePeriodTool((ctx, r, ct) => { _asked.Add(ctx); return Task.FromResult(Answer(TopicFor(ctx))); }, askAbove: 1000);
+
+            var result = JObject.Parse(await tool.ExecuteAsync(Args(30), new ManyEmails(300), default(CancellationToken)));
+
+            Assert.Equal(13, _asked.Count);                 // 10 batches; merges of 8 and of 2 parts; then one of those two
+            Assert.Equal(3, _asked.Count(c => c.SystemInstructions.Contains("Merge the topic lists")));
+            Assert.True((bool)result["merged"]);
+            Assert.Equal(13, (int)result["cost"]["requests"]);
+        }
+
+        // A failed merge keeps a topic from every part, not the first parts' only, and says it was not merged.
+        [Fact]
+        public async Task AFailedMerge_KeepsEveryPart_AndSaysSo()
+        {
+            var tool = new OutlookSummarizePeriodTool((ctx, r, ct) => Task.FromResult(ctx.SystemInstructions.Contains("Merge the topic lists")
+                ? new TurnResult { StopReason = StopReason.Error }
+                : Answer(TopicFor(ctx))));
+
+            var result = JObject.Parse(await tool.ExecuteAsync(Args(30), new ManyEmails(90), default(CancellationToken)));
+
+            Assert.False((bool)result["merged"]);
+            Assert.Equal(new[] { "x1", "x31", "x61" }, result["topics"].Select(t => (string)t["ids"][0]));
+        }
+
+        // An answer cut at the length limit is a failed part, not an empty one.
+        [Fact]
+        public async Task ACutAnswer_IsAFailedPart()
+        {
+            var tool = new OutlookSummarizePeriodTool((ctx, r, ct) => Task.FromResult(_asked.Count == 0
+                ? Answer(TopicFor(Remember(ctx)))
+                : Answer("{\"topics\":[{\"topic\":\"Cut\",\"summary\":\"half\"" + "\n\n" + ApiErrors.CutAtLimit)));
+            _asked.Clear();
+
+            var result = JObject.Parse(await tool.ExecuteAsync(Args(30), new ManyEmails(60), default(CancellationToken)));
+
+            Assert.Equal(1, (int)result["parts_failed"]);
+        }
+
+        private ConversationContext Remember(ConversationContext ctx)
+        {
+            _asked.Add(ctx);
+            return ctx;
+        }
+
+        [Theory]
+        [InlineData("Company News")]
+        [InlineData("Contoso IT Notifications")]
+        [InlineData("نشرة الموظفين")]
+        public async Task ANewsletter_IsKnownByItsName(string sender)
+        {
+            var result = JObject.Parse(await Tool().ExecuteAsync(Args(30), new ManyEmails(2, firstSender: sender), default(CancellationToken)));
+
+            Assert.Equal(1, (int)result["automated_skipped"]);
         }
 
         [Fact]
@@ -148,15 +228,15 @@ namespace JameelCopilot.Tests.Services.Tools
         {
             private readonly List<MessageDetail> _mail;
 
-            public ManyEmails(int count) => _mail = Enumerable.Range(1, count).Select(i => new MessageDetail
+            public ManyEmails(int count, string firstSender = null) => _mail = Enumerable.Range(1, count).Select(i => new MessageDetail
             {
-                Id = "x" + i, From = "Person " + i + " <p" + i + "@example.com>", Subject = "Item " + i,
+                Id = "x" + i, From = i == 1 && firstSender != null ? firstSender : "Person " + i, Subject = "Item " + i,
                 ReceivedAt = DateTimeOffset.Now.AddHours(-i), BodyPlaintext = "Body " + i,
             }).ToList();
 
-            public override int CountMessages(SearchMessagesArgs args, CancellationToken ct = default(CancellationToken)) => args.ReadStatus == "unread" ? 0 : _mail.Count;
-            public override SearchResult SearchMessages(SearchMessagesArgs args, CancellationToken ct = default(CancellationToken)) =>
-                new SearchResult { Messages = _mail.Take(args.MaxResults).Select(m => new MessageSummary { Id = m.Id, From = m.From, Subject = m.Subject, ReceivedAt = m.ReceivedAt }).ToList(), TotalMatches = _mail.Count };
+            public override SearchResult SearchMessages(SearchMessagesArgs args, CancellationToken ct = default(CancellationToken)) => args.ReadStatus == "unread"
+                ? new SearchResult { TotalMatches = 0 }
+                : new SearchResult { Messages = _mail.Take(args.MaxResults).Select(m => new MessageSummary { Id = m.Id, From = m.From, Subject = m.Subject, ReceivedAt = m.ReceivedAt }).ToList(), TotalMatches = _mail.Count };
             public override IReadOnlyList<MessageDetail> ReadMessages(string[] ids, bool includeBody, int maxItems, CancellationToken ct = default(CancellationToken)) =>
                 _mail.Where(m => ids.Contains(m.Id)).ToList();
             public override IReadOnlyList<AggregationBucket> AggregateMessages(AggregateMessagesArgs args, CancellationToken ct = default(CancellationToken)) => new AggregationBucket[0];

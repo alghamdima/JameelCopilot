@@ -92,7 +92,8 @@ namespace JameelCopilot.Services.Tools
             return fallback;
         }
 
-        private static DateTimeOffset? ParseDate(JToken token, bool isUpperBound)
+        // Internal: a period's summary reads its dates the same way (UTC, sentinels as no bound).
+        internal static DateTimeOffset? ParseDate(JToken token, bool isUpperBound)
         {
             if (token == null || token.Type == JTokenType.Null) return null;
             DateTimeOffset value;
