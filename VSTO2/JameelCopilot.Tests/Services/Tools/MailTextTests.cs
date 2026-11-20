@@ -17,6 +17,7 @@ namespace JameelCopilot.Tests.Services.Tools
         [InlineData("\n\n-----Original Message-----\nFrom: Omar\nSent: Monday\nSubject: Atlas\n\nOld text the model has already seen.")]
         [InlineData("\n\n________________________________\nFrom: Omar Khalid <omar@example.com>\nSent: Monday, 3 March 2026 10:00\nTo: Sara\n\nOld text.")]
         [InlineData("\n\nOn Mon, 3 Mar 2026 at 10:00, Omar Khalid <omar@example.com> wrote:\n> Old text.\n> More.")]
+        [InlineData("\n\nFrom: Omar Khalid\nDate: Mon, 3 Mar 2026\nSubject: Atlas\n\nOld text.")]
         [InlineData("\n\n-----الرسالة الأصلية-----\nمن: عمر\nإلى: سارة\n\nنص قديم.")]
         [InlineData("\n\nمن: عمر خالد\nتم الإرسال: الاثنين 3 مارس 2026\nإلى: سارة\n\nنص قديم.")]
         public void ABulkRead_DropsTheQuotedEarlierMessages(string quoted)
@@ -50,6 +51,32 @@ namespace JameelCopilot.Tests.Services.Tools
         }
 
         // "See below." alone: the quote is the message.
+        // A request's own "From: / Date:" lines are not a quote header (that has a To or Subject line too).
+        [Fact]
+        public void ARequestsOwnFromAndDateLines_Stay()
+        {
+            var body = "Please book my trip for the Atlas workshop:\nFrom: Riyadh\nDate of travel: 3 March\nReturn: 7 March";
+
+            Assert.Equal(body, Bulk(body));
+        }
+
+        // In an inline reply the quoted lines are the questions being answered.
+        [Fact]
+        public void AnInlineReply_KeepsItsQuotedQuestions()
+        {
+            var body = "> Can we ship on Monday as planned?\nYes, the trucks are booked.\n> Is the budget approved?\nNot yet.";
+
+            Assert.Equal(body, Bulk(body));
+        }
+
+        [Fact]
+        public void ATaggedForward_IsAForward()
+        {
+            var body = "FYI, see the contract terms from the vendor below - they need legal review.\n\n-----Original Message-----\nFrom: Vendor\nSent: Monday\n\nThe terms.";
+
+            Assert.Contains("The terms.", Bulk(body, "[EXTERNAL] FW: Vendor terms"));
+        }
+
         [Fact]
         public void LittleOwnText_KeepsTheQuote()
         {
@@ -61,18 +88,19 @@ namespace JameelCopilot.Tests.Services.Tools
         [Fact]
         public void Clean_DropsWhatCostsTokensAndSaysNothing()
         {
-            var body = "Hello" + (char)0x200B + " team,\r\n\r\n\r\n\r\nTrack it here https://track.example.com/c/" + new string('a', 80)
-                + " please.\n==========\nToken: " + new string('Q', 70) + "\n\tEnd   of   note.   ";
+            var body = "Hello" + (char)0x200B + " team,\r\n" + (char)0xA0 + "\r\n" + (char)0xA0 + "\r\n\r\nTrack it here https://track.example.com/c/9?utm_source=mail&id=" + new string('a', 60)
+                + " please.\n" + new string('=', 70) + "\nToken: " + string.Concat(Enumerable.Repeat("Q7x", 25)) + "\nBranch\t1,200\tPort\n  End   of   note.   ";
 
             var text = MailText.Clean(body);
 
-            Assert.Equal("Hello team,\n\nTrack it here [link track.example.com] please.\nToken: [...]\n End of note.", text);
+            Assert.Equal("Hello team,\n\nTrack it here https://track.example.com/c/9 please.\nToken: [...]\nBranch\t1,200\tPort\n End of note.", text);
         }
 
         [Fact]
-        public void ShortLinksAndArabicText_Stay()
+        public void ShortLinksDocumentPathsAndArabicText_Stay()
         {
-            var body = "التفاصيل في https://example.com/a وشكراً لكم على التعاون.";
+            var body = "التفاصيل في https://example.com/a والملف https://contoso.example.com/sites/Finance/Shared%20Documents/Budget2026_Final_Board_Pack.xlsx"
+                + " في Finance/Shared-Documents/2026/Quarterly_Reports/Board_Pack_Final وشكراً.";
 
             Assert.Equal(body, MailText.Clean(body));
         }

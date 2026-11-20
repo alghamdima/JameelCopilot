@@ -160,6 +160,10 @@ multi-turn scenarios, with no score lower than the Phase 1 baseline.
   The add-in does not send `stream_options` until then: a gateway that
   rejects an unknown parameter would fail every chat (review of 1.1).
 - Phase 2: the character budget for 2.3; set from the Phase 1 report.
+- Phase 2, found in 2.1's review: the Summarize and Action-items chips send
+  the selected email raw (up to 32 KB) through `EmailSummary.Context` and
+  `DayBrief.EmailContext`; `MailText.Clean` and the cap belong there too.
+  A small step of its own after 2.3 (those prompts have their own tests).
 - A general sub-agent (`jc_delegate`, a task in its own context): fog until
   the evals show where turns fail.
 
