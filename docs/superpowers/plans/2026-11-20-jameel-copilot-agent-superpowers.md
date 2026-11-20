@@ -24,6 +24,18 @@ Design source: `docs/superpowers/specs/2026-11-13-jameel-copilot-agent-design.md
 - The owner's stated need, "a summary of a whole month cannot fit one
   conversation" (spec 1), has no answer yet.
 
+## Baseline (2026-11-20, `qwen/qwen3.8-27b` on OpenRouter, commit 6a67d80)
+
+- 38 / 38 checks; 12 turns; 1,112,487 characters sent; 288,239 tokens in,
+  5,506 out (OpenRouter sends usage). Report: `out\evals6-11-20-134951.md`.
+- **Every request carries about 36,000 fixed characters:** the 20 tool
+  definitions are 25,882 (`outlook_search_messages` alone 6,236), the
+  system prompt about 10,000 (`pane-inbox.txt` 6,825). A one-round turn
+  sends 39,000-42,000; a four-round follow-up 162,253.
+- So the fixed part is about 70 % of a typical request in the eval mailbox.
+  Mail bodies there are small; real mail (up to 32 KB a body) adds the part
+  Phase 2's cleaning and records cut.
+
 ## Phases
 
 ### Phase 1: measure (Size: S)
