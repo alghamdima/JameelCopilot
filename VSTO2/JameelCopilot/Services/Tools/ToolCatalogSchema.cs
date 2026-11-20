@@ -15,7 +15,7 @@ namespace JameelCopilot.Services.Tools
             var arr = new JArray
             {
                 BuildToolEntry("outlook_get_current_compose_state",
-                    "Read the current compose-window state (subject, recipients, body, thread, attachments). body_plaintext is what the user has written; quoted_plaintext is the message being replied to or forwarded, written by someone else. Set include_full_body=true for the full texts instead of 1000-char summaries.",
+                    "Read the open compose window: subject, recipients, thread and attachments. body_plaintext is what the user has written; quoted_plaintext is the message being answered or forwarded, written by someone else. include_full_body=true gives the full texts (default: 1000-character summaries).",
                     new JObject(
                         new JProperty("type", "object"),
                         new JProperty("properties", new JObject(
@@ -31,77 +31,48 @@ namespace JameelCopilot.Services.Tools
                         new JProperty("additionalProperties", false))),
 
                 BuildToolEntry("outlook_search_messages",
-                    "Search messages. Combine any subset of filters via AND. Returns id+metadata+snippet for up to max_results (default 25, hard cap 100). "
-                    + "ALWAYS translate the user's natural-language query into the structured fields below; do NOT dump the whole user sentence into 'query'. "
-                    + "PRESERVE the user's exact spelling and whitespace for company / vendor / brand names - 'IT Creations' is one phrase with a space; do NOT compact it to 'ITCreations'. Whitespace is a literal character in the Outlook LIKE match. "
-                    + "Examples: "
-                    + "User says 'what was my first email ever' -> {scope:'all_mail', sort_order:'oldest', max_results:1}. "
-                    + "User says 'emails from Alice last week' -> {from:'Alice', date_from:<7d ago ISO>, date_to:<today ISO>}. "
-                    + "User says 'messages I sent to Susan about servers' -> first use outlook_list_folders to find Sent Items/Outbound, then {to:'Susan', query:'servers', folder_id:<sent folder id>, max_results:25}; do not put recipient in query or from. For multiple recipients, make separate precise searches. "
-                    + "User says 'quotes from IT Creations' (vendor lookup) -> {from:'IT Creations', scope:'all_mail'}. Put the vendor name in 'from', not 'query'; 'from' matches both display name and email address case-insensitively. "
-                    + "User says 'email from before 2020 with the EIN' -> {query:'EIN', date_to:'2020-01-01T00:00:00Z'}. "
-                    + "User says 'find an email with EIN' -> {query:'EIN', scope:'auto'}; if zero, try {query:'Employer Identification Number', scope:'auto'}. "
-                    + "User says 'unread invoices' -> {body_contains:'invoice', read_status:'unread'}. "
-                    + "User says 'flagged messages with attachments' -> {flag_status:'flagged', attachment_filter:'with'}. "
-                    + "Zero-result fallback ladder: if a search returns 0 hits, do NOT report 'no emails' immediately - try at least three variations: "
-                    + "(1) drop any AND filters you added beyond what the user explicitly asked for (e.g. body_contains:'quote' if they said 'quotes from X', try without it first); "
-                    + "(2) move the company name from 'query' to 'from' (or vice versa) - vendors usually match 'from'; "
-                    + "(3) try a compact spelling without spaces only AFTER the user's exact spelling fails (e.g. 'IT Creations' first, then 'itcreations'); "
-                    + "(4) broaden scope to all_mail if you started with auto. "
-                    + "Never send default false filters such as has_attachment:false or is_unread:false; use attachment_filter/read_status/flag_status/importance_filter and use 'any' when not requested. "
-                    + "For 'I sent' / sent / outgoing report requests, prefer outlook_list_folders to discover Sent Items or Outbound and pass folder_id rather than scope:'all_mail' when possible. "
-                    + "The result includes total_matches and truncated. If truncated is true you did NOT get all matches - the array is capped at max_results (hard cap 100). When the user wants a COMPLETE list or spreadsheet, do NOT try to raise max_results past 100; instead call outlook_export_search_results, which collects the full set server-side. "
-                    + "If you pass NO filters, the tool returns the newest 25 messages in the current folder - almost never what the user asked for. "
-                    + "Prefer one precise call over many. After search, use outlook_read_message on the most-relevant id for full body. "
-                    + "For tabular Excel exports over many messages, prefer metadata-only synthesis: the snippet field already contains the first ~200 chars of each match, so build Excel rows directly from search results and only call outlook_read_messages when a column genuinely requires full body content. Reading full bodies for 100+ messages will exceed the context window. "
-                    + "When body content really is required for an Excel/PDF report over many matches, page by date window: do separate searches per quarter / month, read up to 25 bodies per window, extract rows, accumulate across turns, then call the export tool once at the end.",
+                    "Search mail. "
+                    + "Filters combine with AND. "
+                    + "Returns id, metadata and a ~200-character snippet for up to max_results (default 25, cap 100), with total_matches and truncated. "
+                    + "Put the user's intent into the structured fields, not the whole sentence into 'query'; with no filters the tool returns the newest 25 messages of the current folder, almost never what the user asked for. "
+                    + "Preserve names exactly as written: 'IT Creations' stays two words. "
+                    + "Examples: 'first email ever' -> {scope:'all_mail', sort_order:'oldest', max_results:1}; 'from Alice last week' -> {from:'Alice', date_from:<7 days ago>}; 'messages I sent to Susan about servers' -> find Sent Items with outlook_list_folders, then {to:'Susan', query:'servers', folder_id:<its id>} (do not put recipient in query or from); a vendor, 'quotes from IT Creations' -> {from:'IT Creations', scope:'all_mail'}; 'from before 2020 with the EIN' -> {query:'EIN', date_to:'2020-01-01T00:00:00Z'}; 'unread invoices' -> {body_contains:'invoice', read_status:'unread'}; 'flagged messages with attachments' -> {flag_status:'flagged', attachment_filter:'with'}. "
+                    + "Zero-result fallback, before saying there is none: drop filters the user did not ask for; move the name between 'from' and 'query'; try it without spaces; widen to all_mail. "
+                    + "If truncated is true and the user wants every match, call outlook_export_search_results; do not raise max_results. "
+                    + "For exports over many messages, build rows from the snippets (metadata-only) and read bodies only for columns that need them; then page by date window, reading up to 25 bodies per window. "
+                    + "Read the best match with outlook_read_message before answering.",
                     new JObject(
                         new JProperty("type", "object"),
                         new JProperty("properties", new JObject(
-                            new JProperty("query",            new JObject(new JProperty("type","string"),
-                                                              new JProperty("description","Free-form keyword(s) matched against subject + body (e.g. 'EIN', 'invoice', 'contract'). Do NOT put dates, sender names, recipient names, or other structured info here - use the dedicated fields."))),
-                            new JProperty("from",             new JObject(new JProperty("type","string"),
-                                                              new JProperty("description","Sender substring; matches display name OR email (case-insensitive). Example: 'Alice' or 'alice@example.com'."))),
-                            new JProperty("to",               new JObject(new JProperty("type","string"),
-                                                              new JProperty("description","Recipient substring; for multiple recipients, make separate precise searches rather than concatenating names."))),
-                            new JProperty("subject_contains", new JObject(new JProperty("type","string"),
-                                                              new JProperty("description","Substring match on subject only."))),
-                            new JProperty("body_contains",    new JObject(new JProperty("type","string"),
-                                                              new JProperty("description","Substring match on body only."))),
+                            new JProperty("query",            new JObject(new JProperty("type","string"), new JProperty("description", "Keywords matched in subject and body. Do NOT put dates, sender names or recipient names here."))),
+                            new JProperty("from",             new JObject(new JProperty("type","string"), new JProperty("description", "Sender name or address, any part."))),
+                            new JProperty("to",               new JObject(new JProperty("type","string"), new JProperty("description", "Recipient substring; for several recipients make separate precise searches."))),
+                            new JProperty("subject_contains", new JObject(new JProperty("type","string"))),
+                            new JProperty("body_contains",    new JObject(new JProperty("type","string"))),
                             new JProperty("scope",            new JObject(new JProperty("type","string"),
-                                                              new JProperty("enum", new JArray("current_folder","all_mail","auto")),
-                                                              new JProperty("description","Default auto. Use all_mail directly for 'ever', 'any email', 'anywhere', 'everything', or 'all mail'. folder_id overrides scope."))),
+                                                              new JProperty("enum", new JArray("current_folder","all_mail","auto")), new JProperty("description", "Default auto; all_mail for 'ever', 'anywhere' or 'all mail'. folder_id overrides it."))),
                             new JProperty("sort_order",       new JObject(new JProperty("type","string"),
-                                                              new JProperty("enum", new JArray("newest","oldest")),
-                                                              new JProperty("description","Default newest. Use oldest for 'first', 'earliest', or 'oldest'."))),
+                                                              new JProperty("enum", new JArray("newest","oldest")))),
                             new JProperty("attachment_filter", new JObject(new JProperty("type","string"),
-                                                              new JProperty("enum", new JArray("any","with","without")),
-                                                              new JProperty("description","Use with only when the user asks for attachments; without only when they ask for no attachments; otherwise any."))),
+                                                              new JProperty("enum", new JArray("any","with","without")))),
                             new JProperty("read_status",      new JObject(new JProperty("type","string"),
-                                                              new JProperty("enum", new JArray("any","read","unread")),
-                                                              new JProperty("description","Use unread/read only when explicitly requested; otherwise any."))),
+                                                              new JProperty("enum", new JArray("any","read","unread")))),
                             new JProperty("flag_status",      new JObject(new JProperty("type","string"),
-                                                              new JProperty("enum", new JArray("any","flagged","unflagged")),
-                                                              new JProperty("description","Use flagged/unflagged only when explicitly requested; otherwise any."))),
+                                                              new JProperty("enum", new JArray("any","flagged","unflagged")))),
                             new JProperty("importance_filter", new JObject(new JProperty("type","string"),
-                                                              new JProperty("enum", new JArray("any","low","normal","high")),
-                                                              new JProperty("description","Use low/normal/high only when explicitly requested; otherwise any."))),
-                            new JProperty("folder_id",        new JObject(new JProperty("type","string"),
-                                                              new JProperty("description","Default: Inbox. Use outlook_list_folders to discover folder ids."))),
+                                                              new JProperty("enum", new JArray("any","low","normal","high")))),
+                            new JProperty("folder_id",        new JObject(new JProperty("type","string"), new JProperty("description", "Default Inbox; ids from outlook_list_folders."))),
                             new JProperty("date_from",        new JObject(new JProperty("type","string"),
-                                                                          new JProperty("format","date-time"),
-                                                                          new JProperty("description","Inclusive lower bound, ISO-8601 UTC. For 'last week' compute 7 days ago. For 'this year' use Jan 1 of current year."))),
+                                                                          new JProperty("format","date-time"), new JProperty("description", "Inclusive, ISO-8601 UTC; 'last week' is 7 days ago."))),
                             new JProperty("date_to",          new JObject(new JProperty("type","string"),
-                                                                          new JProperty("format","date-time"),
-                                                                          new JProperty("description","Exclusive upper bound, ISO-8601 UTC. For 'before 2020' use '2020-01-01T00:00:00Z'. For 'older than 2 years' use today minus 2y."))),
+                                                                          new JProperty("format","date-time"), new JProperty("description", "Exclusive, ISO-8601 UTC; 'before 2020' is '2020-01-01T00:00:00Z'."))),
                             new JProperty("max_results",      new JObject(new JProperty("type","integer"),
                                                                           new JProperty("minimum",1),
-                                                                          new JProperty("maximum",100),
-                                                                          new JProperty("description","Default 25. Raise to 100 only when summarizing a folder; never for a targeted lookup."))))),
+                                                                          new JProperty("maximum",100), new JProperty("description", "Default 25; 100 only to summarise a folder."))))),
                         new JProperty("additionalProperties", false))),
 
                 BuildToolEntry("outlook_read_message",
-                    "Fetch one message by id. Body always plaintext; truncated at 32 KB. Also extracts content_plaintext from supported attachments (.docx, .xlsx, .pptx, .pdf, .txt, .csv) when include_full_body is true.",
+                    "Read one message by id: its plain-text body (cut at 32 KB) and, with include_full_body, the text of .docx, .xlsx, .pptx, .pdf, .txt and .csv attachments.",
                     new JObject(
                         new JProperty("type", "object"),
                         new JProperty("required", new JArray("message_id")),
@@ -111,14 +82,14 @@ namespace JameelCopilot.Services.Tools
                         new JProperty("additionalProperties", false))),
 
                 BuildToolEntry("outlook_count_messages",
-                    "Count messages matching the given filters without returning bodies. Same filter fields as outlook_search_messages; same rule: translate the user's intent into structured fields, do NOT put everything in 'query'. Examples: 'how many unread from Bob' -> {from:'Bob', read_status:'unread'}; 'how many emails this year' -> {date_from:<Jan 1 ISO>}. Empty filters => current-folder count unless scope:'all_mail'.",
+                    "Count messages, with the filters and rules of outlook_search_messages: structured fields, not one 'query'. "
+                    + "Examples: 'how many unread from Bob' -> {from:'Bob', read_status:'unread'}; 'how many emails this year' -> {date_from:<Jan 1>}.",
                     new JObject(
                         new JProperty("type", "object"),
                         new JProperty("properties", new JObject(
                             new JProperty("query",            new JObject(new JProperty("type","string"))),
                             new JProperty("from",             new JObject(new JProperty("type","string"))),
-                            new JProperty("to",               new JObject(new JProperty("type","string"),
-                                                              new JProperty("description","Recipient substring; for multiple recipients, make separate precise searches rather than concatenating names."))),
+                            new JProperty("to",               new JObject(new JProperty("type","string"), new JProperty("description", "Recipient substring; for several recipients make separate precise searches."))),
                             new JProperty("subject_contains", new JObject(new JProperty("type","string"))),
                             new JProperty("body_contains",    new JObject(new JProperty("type","string"))),
                             new JProperty("scope",            new JObject(new JProperty("type","string"),
@@ -141,173 +112,146 @@ namespace JameelCopilot.Services.Tools
                         new JProperty("additionalProperties", false))),
 
                 BuildToolEntry("outlook_read_messages",
-                    "Bulk-read message details by short ID array. Returns subject/sender/date/body/attachments per id. Use this instead of multiple outlook_read_message calls; 5-10x faster when you have many IDs from a prior outlook_search_messages and you need bodies (action items, topic-status, conversation summary reports). Avoid calling on more than ~25 IDs when each body is long. For large result sets you intend to export, work from search metadata + snippet instead of bulk-reading bodies.",
+                    "Read several messages by id in one call, instead of many outlook_read_message calls. "
+                    + "Keep to about 25 long bodies; for an export over many messages, work from the search metadata and snippets instead.",
                     new JObject(
                         new JProperty("type", "object"),
                         new JProperty("required", new JArray("ids")),
                         new JProperty("properties", new JObject(
                             new JProperty("ids", new JObject(
                                 new JProperty("type", "array"),
-                                new JProperty("items", new JObject(new JProperty("type", "string"))),
-                                new JProperty("description", "Short message IDs from a prior outlook_search_messages."))),
+                                new JProperty("items", new JObject(new JProperty("type", "string"))), new JProperty("description", "Ids from outlook_search_messages."))),
                             new JProperty("include_body", new JObject(
-                                new JProperty("type", "boolean"),
-                                new JProperty("description", "Default true. Set false for a lightweight metadata-only read."))),
+                                new JProperty("type", "boolean"), new JProperty("description", "Default true; false reads metadata only."))),
                             new JProperty("max_items", new JObject(
                                 new JProperty("type", "integer"),
                                 new JProperty("minimum", 1),
-                                new JProperty("maximum", 100),
-                                new JProperty("description", "Default 25, hard cap 100."))))),
+                                new JProperty("maximum", 100), new JProperty("description", "Default 25."))))),
                         new JProperty("additionalProperties", false))),
 
                 BuildToolEntry("outlook_aggregate_messages",
-                    "Group matching messages by sender, day, or folder and return the top-N buckets by count. Use this instead of calling outlook_count_messages many times when the user wants statistics ('top 10 senders this month', 'busiest days last week', 'breakdown by folder').",
+                    "Count matching messages by sender, day or folder and return the top buckets: statistics such as top senders or busiest days, in one call instead of many outlook_count_messages calls.",
                     new JObject(
                         new JProperty("type", "object"),
                         new JProperty("required", new JArray("group_by")),
                         new JProperty("properties", new JObject(
                             new JProperty("scope", new JObject(
                                 new JProperty("type", "string"),
-                                new JProperty("enum", new JArray("auto", "current_folder", "all_mail")),
-                                new JProperty("description", "Default auto."))),
+                                new JProperty("enum", new JArray("auto", "current_folder", "all_mail")))),
                             new JProperty("folder_id", new JObject(
-                                new JProperty("type", "string"),
-                                new JProperty("description", "Optional explicit folder id. Overrides scope when provided."))),
+                                new JProperty("type", "string"), new JProperty("description", "Overrides scope."))),
                             new JProperty("date_from", new JObject(
                                 new JProperty("type", "string"),
-                                new JProperty("format", "date-time"),
-                                new JProperty("description", "Optional lower bound on ReceivedTime."))),
+                                new JProperty("format", "date-time"))),
                             new JProperty("date_to", new JObject(
                                 new JProperty("type", "string"),
-                                new JProperty("format", "date-time"),
-                                new JProperty("description", "Optional upper bound on ReceivedTime."))),
+                                new JProperty("format", "date-time"))),
                             new JProperty("from", new JObject(
-                                new JProperty("type", "string"),
-                                new JProperty("description", "Optional sender name or email substring."))),
+                                new JProperty("type", "string"))),
                             new JProperty("subject_contains", new JObject(
-                                new JProperty("type", "string"),
-                                new JProperty("description", "Optional subject substring."))),
+                                new JProperty("type", "string"))),
                             new JProperty("body_contains", new JObject(
-                                new JProperty("type", "string"),
-                                new JProperty("description", "Optional body substring."))),
+                                new JProperty("type", "string"))),
                             new JProperty("group_by", new JObject(
                                 new JProperty("type", "string"),
-                                new JProperty("enum", new JArray("sender", "day", "folder")),
-                                new JProperty("description", "How to bucket matching messages."))),
+                                new JProperty("enum", new JArray("sender", "day", "folder")))),
                             new JProperty("top_n", new JObject(
                                 new JProperty("type", "integer"),
                                 new JProperty("minimum", 1),
-                                new JProperty("maximum", 100),
-                                new JProperty("description", "Default 10, hard cap 100."))))),
+                                new JProperty("maximum", 100), new JProperty("description", "Default 10."))))),
                         new JProperty("additionalProperties", false))),
 
                 BuildToolEntry("outlook_export_excel",
-                    "Create a spreadsheet Excel .xlsx tabular export. Use when the user asks for spreadsheet, Excel, xlsx, or tabular export; pass typed columns and rows. Produces a styled workbook with bold/frozen header, autofilter, and per-column formatting. Best for vendor lists, message tables, aggregations by sender/day, and structured search-result exports. Do NOT use for prose, narrative reports, or arbitrary text; choose outlook_export_pdf for those. Maximum 10000 rows; aggregate or filter first if more. Example flow: search messages first, then export projected rows. File is saved to ~\\Documents\\Jameel Copilot\\Reports\\; the UI surfaces Open/Show-in-folder later. For exports over 50+ messages, prefer projecting columns (subject, from, to, received_at, snippet) from outlook_search_messages results without reading full bodies; this is metadata-only synthesis and stays within the context window. Reading full bodies for 100+ messages will exceed context. For exports that genuinely require body-derived columns over a large result set, page by date window across multiple turns (search Q1 -> read 25 -> extract rows; search Q2 -> read 25 -> extract rows; ... -> outlook_export_excel once with all accumulated rows).",
+                    "Save a table as an Excel .xlsx: for a spreadsheet, Excel, xlsx or tabular export (message tables, vendor lists, aggregations, structured search-result exports). "
+                    + "Pass typed columns and rows; at most 10000 rows. "
+                    + "Not for prose or narrative reports: use outlook_export_pdf. "
+                    + "Build rows from search metadata and snippets (metadata-only); when a column needs bodies, page by date window (search a window, read up to 25, extract rows) and export once at the end. "
+                    + "Saved in Documents\\Jameel Copilot\\Reports; the pane shows Open/Show-in-folder.",
                     new JObject(
                         new JProperty("type", "object"),
                         new JProperty("required", new JArray("columns", "rows")),
                         new JProperty("properties", new JObject(
                             new JProperty("filename_hint", new JObject(
-                                new JProperty("type", "string"),
-                                new JProperty("description", "Optional base filename; sanitized and timestamped, with a safe default when omitted."))),
+                                new JProperty("type", "string"), new JProperty("description", "Optional base name for the file."))),
                             new JProperty("sheet_name", new JObject(
-                                new JProperty("type", "string"),
-                                new JProperty("description", "Optional worksheet name; defaults to filename_hint."))),
+                                new JProperty("type", "string"))),
                             new JProperty("columns", new JObject(
-                                new JProperty("type", "array"),
-                                new JProperty("description", "Column definitions in display order. Type controls Excel formatting: date/datetime for ISO dates, number/currency for numeric cells, boolean for true/false, text otherwise."),
+                                new JProperty("type", "array"), new JProperty("description", "In display order; type sets the cell format (date/datetime for ISO dates, number/currency, boolean, text)."),
                                 new JProperty("items", new JObject(
                                     new JProperty("type", "object"),
                                     new JProperty("required", new JArray("name", "type")),
                                     new JProperty("properties", new JObject(
                                         new JProperty("name", new JObject(
-                                            new JProperty("type", "string"),
-                                            new JProperty("description", "Column header text."))),
+                                            new JProperty("type", "string"))),
                                         new JProperty("type", new JObject(
                                             new JProperty("type", "string"),
-                                            new JProperty("enum", new JArray("text", "date", "datetime", "number", "currency", "boolean")),
-                                            new JProperty("description", "Cell type used for validation and per-column Excel formatting."))))),
+                                            new JProperty("enum", new JArray("text", "date", "datetime", "number", "currency", "boolean")))))),
                                     new JProperty("additionalProperties", false))))),
                             new JProperty("rows", new JObject(
-                                new JProperty("type", "array"),
-                                new JProperty("description", "Row arrays; each row length must equal columns.length. Cells may be strings, numbers, ISO dates, or booleans matching the column type."),
+                                new JProperty("type", "array"), new JProperty("description", "One array per row, as long as columns, cells matching the column types."),
                                 new JProperty("items", new JObject(
                                     new JProperty("type", "array"))))))),
                         new JProperty("additionalProperties", false))),
 
                 BuildToolEntry("outlook_export_pdf",
-                    "Save a polished, printable PDF report. Use when the user asks for PDF, printable, document, or a shareable report. Pass polished markdown with a clear title, headings, tables, and lists; the tool renders a clean A4 document with a header bar and no chat UI chrome. Prefer outlook_export_excel for tabular structured data, real spreadsheets, Excel workbooks, and rows/columns users may sort or analyze; use PDF for narrative reports, summaries, action items, digest-style outputs, and client-ready documents. You may compose fresh markdown specifically for the PDF rather than reusing chat text. Example flow: search/read messages for a weekly or customer report, synthesize sections and action items as markdown, then export the PDF. File is saved to ~\\Documents\\Jameel Copilot\\Reports\\; the UI surfaces an Open/Show-in-folder card. Max content_markdown length: 250000 chars.",
+                    "Save a printable PDF report from polished markdown (title, headings, tables, lists): for a PDF, a printable document or a shareable report such as a weekly digest, a customer report or action items. "
+                    + "Data to sort or analyse goes to Excel (outlook_export_excel). "
+                    + "Saved in Documents\\Jameel Copilot\\Reports; the pane shows Open/Show-in-folder.",
                     new JObject(
                         new JProperty("type", "object"),
                         new JProperty("required", new JArray("content_markdown")),
                         new JProperty("properties", new JObject(
                             new JProperty("filename_hint", new JObject(
-                                new JProperty("type", "string"),
-                                new JProperty("description", "Optional base filename; sanitized and timestamped. Defaults to title or JameelCopilot-Report when omitted."))),
+                                new JProperty("type", "string"), new JProperty("description", "Optional base name for the file."))),
                             new JProperty("title", new JObject(
                                 new JProperty("type", "string"),
-                                new JProperty("maxLength", 200),
-                                new JProperty("description", "Optional but recommended report title, max 200 chars."))),
+                                new JProperty("maxLength", 200), new JProperty("description", "Recommended."))),
                             new JProperty("subtitle", new JObject(
                                 new JProperty("type", "string"),
-                                new JProperty("maxLength", 400),
-                                new JProperty("description", "Optional report subtitle, max 400 chars."))),
+                                new JProperty("maxLength", 400))),
                             new JProperty("content_markdown", new JObject(
                                 new JProperty("type", "string"),
-                                new JProperty("maxLength", 250000),
-                                 new JProperty("description", "Required markdown body, max 250000 chars. Supports headings, GFM tables, lists, blockquotes, code blocks, bold/italic, and links; inline images are stripped."))))),
+                                new JProperty("maxLength", 250000), new JProperty("description", "Markdown (headings, tables, lists, quotes, code), max 250000 characters; images are stripped."))))),
                         new JProperty("additionalProperties", false))),
 
                 BuildToolEntry("outlook_export_search_results",
-                    "Export a COMPLETE list of messages matching a search filter to a styled Excel .xlsx, up to a server-configured ceiling (default 2000 rows). "
-                    + "Use this whenever the user wants 'all', 'every', 'a list of', or 'a spreadsheet of' messages matching criteria and completeness matters - e.g. 'Excel of every email from IT Creations', 'list all messages I sent to Susan in 2025'. "
-                    + "Unlike calling outlook_search_messages then outlook_export_excel (which caps at 100 results and silently drops the rest), this tool counts the true total and collects up to the ceiling server-side in one call, then reports how many it exported vs the true total. "
-                    + "Pass the SAME filter fields as outlook_search_messages (from, to, query, subject_contains, body_contains, scope, date_from, date_to, folder_id) plus a 'columns' array choosing from: subject, from, to, received_at, snippet, has_attachments, folder. Columns default to received_at/from/to/subject/snippet when omitted. "
-                    + "This tool projects only those mechanical fields (it does NOT read full bodies and cannot summarize or synthesize). For a report that needs per-message AI summaries, instead page outlook_search_messages by date window, read up to 25 bodies per window, accumulate, and call outlook_export_pdf once. "
-                    + "If the result says truncated:true, tell the user you exported N of M and suggest narrowing the date range to capture the rest.",
+                    "Export the complete list of messages matching search filters to Excel, up to the administrator's ceiling (default 2000 rows): use it when the user wants all or every matching message, since a search with outlook_export_excel stops at 100. "
+                    + "Same filters as outlook_search_messages, plus columns (default received_at, from, to, subject, snippet). "
+                    + "It copies these fields only and cannot summarise: for per-message summaries, page searches by date window, read up to 25 bodies each, then call outlook_export_pdf. "
+                    + "If truncated is true, tell the user N of M were exported and suggest a narrower date range.",
                     new JObject(
                         new JProperty("type", "object"),
                         new JProperty("properties", new JObject(
-                            new JProperty("query",            new JObject(new JProperty("type","string"),
-                                                              new JProperty("description","Free-form keyword(s) matched against subject + body. Use dedicated fields for sender/recipient/dates."))),
-                            new JProperty("from",             new JObject(new JProperty("type","string"),
-                                                              new JProperty("description","Sender substring; matches display name OR email (case-insensitive)."))),
-                            new JProperty("to",               new JObject(new JProperty("type","string"),
-                                                              new JProperty("description","Recipient substring."))),
+                            new JProperty("query",            new JObject(new JProperty("type","string"), new JProperty("description", "Keywords; people and dates go in their own fields."))),
+                            new JProperty("from",             new JObject(new JProperty("type","string"), new JProperty("description", "Sender name or address, any part."))),
+                            new JProperty("to",               new JObject(new JProperty("type","string"))),
                             new JProperty("subject_contains", new JObject(new JProperty("type","string"))),
                             new JProperty("body_contains",    new JObject(new JProperty("type","string"))),
                             new JProperty("scope",            new JObject(new JProperty("type","string"),
-                                                              new JProperty("enum", new JArray("current_folder","all_mail","auto")),
-                                                              new JProperty("description","Default auto. Use all_mail for 'ever'/'any'/'everything'. folder_id overrides scope."))),
-                            new JProperty("folder_id",        new JObject(new JProperty("type","string"),
-                                                              new JProperty("description","Use outlook_list_folders to discover ids."))),
+                                                              new JProperty("enum", new JArray("current_folder","all_mail","auto")), new JProperty("description", "Default auto; folder_id overrides it."))),
+                            new JProperty("folder_id",        new JObject(new JProperty("type","string"))),
                             new JProperty("date_from",        new JObject(new JProperty("type","string"),
-                                                              new JProperty("format","date-time"),
-                                                              new JProperty("description","Inclusive lower bound, ISO-8601 UTC."))),
+                                                              new JProperty("format","date-time"), new JProperty("description", "Inclusive, ISO-8601 UTC."))),
                             new JProperty("date_to",          new JObject(new JProperty("type","string"),
-                                                              new JProperty("format","date-time"),
-                                                              new JProperty("description","Exclusive upper bound, ISO-8601 UTC."))),
+                                                              new JProperty("format","date-time"), new JProperty("description", "Exclusive, ISO-8601 UTC."))),
                             new JProperty("columns",          new JObject(new JProperty("type","array"),
                                                               new JProperty("items", new JObject(new JProperty("type","string"),
-                                                                  new JProperty("enum", new JArray("subject","from","to","received_at","snippet","has_attachments","folder")))),
-                                                              new JProperty("description","Mechanical columns to include. Defaults to received_at, from, to, subject, snippet. 'folder' is the folder the message lives in."))),
-                            new JProperty("filename_hint",    new JObject(new JProperty("type","string"),
-                                                              new JProperty("description","Optional base filename, e.g. 'IT-Creations-quotes'."))))),
+                                                                  new JProperty("enum", new JArray("subject","from","to","received_at","snippet","has_attachments","folder")))), new JProperty("description", "'folder' is the message's folder."))),
+                            new JProperty("filename_hint",    new JObject(new JProperty("type","string"), new JProperty("description", "Optional base name for the file."))))),
                         new JProperty("additionalProperties", false))),
 
                 BuildToolEntry("outlook_get_current_selection",
-                    "Read the messages currently selected in the user's active Explorer (e.g. messages they highlighted in the reading pane). Useful for 'reply to this', 'summarize this thread', etc. Returns empty when nothing is selected or when there is no active Explorer (e.g. the chat is anchored to a compose window).",
+                    "Read the messages selected in the Outlook window, for 'this email' or 'reply to this'. "
+                    + "Empty when nothing is selected or the chat is in a compose window.",
                     new JObject(
                         new JProperty("type", "object"),
                         new JProperty("properties", new JObject(
                             new JProperty("include_full_bodies", new JObject(
-                                new JProperty("type","boolean"),
-                                new JProperty("description","If true, returns full message body per item (up to 32 KB). Default false: 200-char snippet only."))),
+                                new JProperty("type","boolean"), new JProperty("description", "Full bodies (up to 32 KB) instead of 200-character snippets."))),
                             new JProperty("max_items", new JObject(
                                 new JProperty("type","integer"),
                                 new JProperty("minimum",1),
-                                new JProperty("maximum",20),
-                                new JProperty("description","Hard cap on items returned. Default 5."))))),
+                                new JProperty("maximum",20), new JProperty("description", "Default 5."))))),
                         new JProperty("additionalProperties", false))),
 
                 BuildToolEntry("outlook_list_recent_threads_with",
@@ -334,21 +278,20 @@ namespace JameelCopilot.Services.Tools
                         new JProperty("additionalProperties", false))),
 
                 BuildToolEntry(FindMeetingTimesTool.ToolName,
-                    "Find times when the user and the required attendees (their email addresses, from outlook_resolve_people; omit the user's own email) are all free, from their Outlook free/busy. "
-                    + "Local time (KSA). Defaults: duration_minutes=60 (1 hour), the next 7 days, 09:00 to 17:00, strictly excluding the daily break 12:30-13:30, working days sun-thu (or 'mon-fri'). "
-                    + "Put CC recipients in optional_attendees and set check_optional_availability=true only when the user wants to check CC calendars too (false skips CC free/busy). "
-                    + "Before calling this tool, if the user's scheduling prompt is missing key details (attendees when no email is selected, whether to check availability of CC/optional people when the email has CC recipients, or location/Teams preference), ask one short clarifying question first. "
-                    + "Each returned slot already includes free_rooms ranked by preferred_building (and busy_attendees if only partial overlap exists). "
-                    + "calendars_not_read lists people whose calendar could not be read: tell the user.",
+                    "Find times when the user and the required attendees (addresses from outlook_resolve_people, without the user's own) are all free, from Outlook free/busy, in local KSA time. "
+                    + "Defaults: 60 minutes, the next 7 days, 09:00-17:00 without the 12:30-13:30 break, sun-thu. "
+                    + "CC people go in optional_attendees; set check_optional_availability=true only when the user wants their calendars checked. "
+                    + "If attendees, CC handling or room/Teams are unclear, ask one short question first. "
+                    + "Each slot lists free_rooms (preferred building first) and busy_attendees on a partial overlap; tell the user about anyone in calendars_not_read.",
                     new JObject(
                         new JProperty("type", "object"),
                         new JProperty("properties", new JObject(
-                            new JProperty("attendees", new JObject(new JProperty("type","array"), new JProperty("items", new JObject(new JProperty("type","string"))), new JProperty("description","Required attendees' email addresses (sender + To recipients, excluding the user)."))),
-                            new JProperty("optional_attendees", new JObject(new JProperty("type","array"), new JProperty("items", new JObject(new JProperty("type","string"))), new JProperty("description","Optional attendees' email addresses (CC recipients, excluding the user)."))),
-                            new JProperty("check_optional_availability", new JObject(new JProperty("type","boolean"), new JProperty("description","If true, also checks free/busy for optional_attendees; default false."))),
-                            new JProperty("ignore_tentative", new JObject(new JProperty("type","boolean"), new JProperty("description","If true, treats Tentative/unaccepted invitations ('1' in free/busy) as available so only confirmed Busy ('2') and Out of Office ('3') block slots; default false."))),
-                            new JProperty("required_room_building", new JObject(new JProperty("type","string"), new JProperty("description","Optional building code ('HO1' or 'HO2') when an in-person room is requested; filters slots to times where at least one room in that building is verified free."))),
-                            new JProperty("duration_minutes", new JObject(new JProperty("type","integer"), new JProperty("minimum",15), new JProperty("maximum",480), new JProperty("description","Meeting duration in minutes; default 60 (1 hour)."))),
+                            new JProperty("attendees", new JObject(new JProperty("type","array"), new JProperty("items", new JObject(new JProperty("type","string"))), new JProperty("description", "Required attendees' addresses, without the user."))),
+                            new JProperty("optional_attendees", new JObject(new JProperty("type","array"), new JProperty("items", new JObject(new JProperty("type","string"))), new JProperty("description", "CC attendees' addresses, without the user."))),
+                            new JProperty("check_optional_availability", new JObject(new JProperty("type","boolean"), new JProperty("description", "Default false."))),
+                            new JProperty("ignore_tentative", new JObject(new JProperty("type","boolean"), new JProperty("description", "Treat tentative invitations as free; default false."))),
+                            new JProperty("required_room_building", new JObject(new JProperty("type","string"), new JProperty("description", "'HO1' or 'HO2': only times with a free room there."))),
+                            new JProperty("duration_minutes", new JObject(new JProperty("type","integer"), new JProperty("minimum",15), new JProperty("maximum",480), new JProperty("description", "Default 60."))),
                             new JProperty("date_from", new JObject(new JProperty("type","string"))),
                             new JProperty("date_to", new JObject(new JProperty("type","string"))),
                             new JProperty("day_start", new JObject(new JProperty("type","string"))),
@@ -358,16 +301,15 @@ namespace JameelCopilot.Services.Tools
 
                 // Not a write: the times are only shown; the user opens the meeting request.
                 BuildToolEntry(ProposeMeetingTool.ToolName,
-                    "Propose a meeting to the user: a subject, required attendees (email addresses from outlook_resolve_people), optional_attendees (CC recipients, added as Optional in Outlook), one to three times found with outlook_find_meeting_times, a structured agenda, "
-                    + "and a free room's email from free_rooms/outlook_find_rooms (or 'Microsoft Teams Meeting' when online or no room is free) as room. "
-                    + "Nothing is sent or created by this call: the user picks a time (and can switch the room/Teams in the card) and Outlook's meeting window opens for them to send.",
+                    "Show the user a meeting to send: subject, attendees and optional_attendees (addresses from outlook_resolve_people), one to three slots from outlook_find_meeting_times, a structured agenda, and room (a free room's email, or 'Microsoft Teams Meeting'). "
+                    + "Nothing is sent or created: the user picks a time and Outlook's meeting window opens.",
                     new JObject(
                         new JProperty("type", "object"),
                         new JProperty("required", new JArray("subject", "slots")),
                         new JProperty("properties", new JObject(
                             new JProperty("subject", new JObject(new JProperty("type","string"))),
                             new JProperty("attendees", new JObject(new JProperty("type","array"), new JProperty("items", new JObject(new JProperty("type","string"))))),
-                            new JProperty("optional_attendees", new JObject(new JProperty("type","array"), new JProperty("items", new JObject(new JProperty("type","string"))), new JProperty("description","Optional attendees (such as CC recipients); Outlook adds them to the Optional line."))),
+                            new JProperty("optional_attendees", new JObject(new JProperty("type","array"), new JProperty("items", new JObject(new JProperty("type","string"))), new JProperty("description", "CC people, added as Optional."))),
                             new JProperty("slots", new JObject(new JProperty("type","array"), new JProperty("items", new JObject(
                                 new JProperty("type","object"),
                                 new JProperty("properties", new JObject(
@@ -378,10 +320,8 @@ namespace JameelCopilot.Services.Tools
                         new JProperty("additionalProperties", false))),
 
                 BuildToolEntry(ResolvePeopleTool.ToolName,
-                    "Look up people in the user's address book by the names the user gave (or by email address), the way Outlook's Check Names does. "
-                    + "Call it before outlook_find_meeting_times and jc_propose_meeting, and use the email addresses it returns. "
-                    + "found:false means nobody, or more than one person, has that name: try the full name, or the name in the other script (Arabic or Latin letters); "
-                    + "then search the user's mail for the person; if still unsure, ask the user who they mean.",
+                    "Find people in the address book by name or address, as Outlook's Check Names does. "
+                    + "Call it before outlook_find_meeting_times and jc_propose_meeting, and use the addresses it returns. found:false means no one or several people match: try the full name or the other script (Arabic or Latin letters), then search the mail; if still unsure, ask the user.",
                     new JObject(
                         new JProperty("type", "object"),
                         new JProperty("required", new JArray("names")),
@@ -390,9 +330,9 @@ namespace JameelCopilot.Services.Tools
                         new JProperty("additionalProperties", false))),
 
                 BuildToolEntry(FindRoomsTool.ToolName,
-                    "List the company's meeting rooms and whether each is free from start to end (local time, 'yyyy-MM-ddTHH:mm'). "
-                    + "Free rooms in the user's preferred_building (e.g. HO1 for Technology/IT/Data/PMO) come first, with HO2 rooms available as alternatives when HO1 rooms are busy. "
-                    + "name_contains narrows the list (a building, a floor, a room name). Give a free room's email to jc_propose_meeting as room.",
+                    "List meeting rooms and whether each is free from start to end (local time, 'yyyy-MM-ddTHH:mm'). "
+                    + "Rooms in the user's preferred_building come first, the other building's after. name_contains narrows by building, floor or name. "
+                    + "Give a free room's email to jc_propose_meeting as room.",
                     new JObject(
                         new JProperty("type", "object"),
                         new JProperty("required", new JArray("start", "end")),
@@ -403,8 +343,8 @@ namespace JameelCopilot.Services.Tools
                         new JProperty("additionalProperties", false))),
 
                 BuildToolEntry(GetOrgContextTool.ToolName,
-                    "Read the current user's Exchange organizational profile: their job title, department, direct manager, direct_reports (their team), peers under the same manager, and preferred_building (HO1 or HO2). "
-                    + "Use when the user refers to 'my team', 'my manager', 'my peers', or asks about org structure or preferred meeting rooms.",
+                    "Read the user's Exchange profile: title, department, manager, direct_reports (team), peers and preferred_building (HO1 or HO2). "
+                    + "For 'my team', 'my manager', 'my peers' or questions about the organisation.",
                     new JObject(
                         new JProperty("type", "object"),
                         new JProperty("properties", new JObject()),

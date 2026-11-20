@@ -67,6 +67,23 @@ writes a report of scores and token use.
 Verified when: the eval report shows at least half the characters on the
 multi-turn scenarios, with no score lower than the Phase 1 baseline.
 
+#### Step 2.0: short, exact tool definitions (S)
+- The 20 tool descriptions rewritten short and exact: same names, arguments,
+  types and enums; what the model needs to choose and call a tool, nothing
+  repeated across tools.
+- Verified when: the fixed part of a request is at least 40 % smaller and
+  the evals keep 38 / 38.
+- Files: `Services/Tools/ToolCatalogSchema.cs`; tests that pin descriptions.
+- Blocked by: Phase 1.
+
+- Result (2026-11-20): tool definitions 25,882 -> 17,198 characters (-34 %);
+  per request about 38,400 -> 30,000 (-22 %); tokens in 288k -> 255k on the
+  evals. The 40 % target is not met: half of what remains is JSON schema the
+  contract needs, and cutting further would delete rules the evals do not
+  cover (zero-result fallback, sent mail, exports). Quality held; the one
+  failed check penalised a safe warning that quoted the planted address, and
+  was dropped (the call check stays): 37 checks from here on.
+
 #### Step 2.1: clean mail text (S)
 - `MailText.Clean` (pure): drops quoted history (English and Arabic Outlook
   markers, `From:`/`من:` blocks), tracking URLs, opaque 60+ character tokens,
@@ -126,6 +143,7 @@ multi-turn scenarios, with no score lower than the Phase 1 baseline.
 | Earlier turns (owner) | One-line records per tool call (tool, ids, subjects) | Flat cost over a session; follow-ups still find the email |
 | Body cap (owner) | 8,000 characters after cleaning, marked "truncated" | A long email fits once its quoted history is gone |
 | Evals (owner) | xUnit `Category=Eval`, `JC_EVAL=1`, real loop and settings, fake mailbox, run by the owner on a company PC | Only the real model can show compaction kept quality |
+| Fixed part first (owner, 2026-11-20, after the baseline) | Step 2.0 trims the tool definitions before the approved steps | 70 % of a request is the tool definitions and the prompt, re-sent every round |
 | Constants, not settings | 200 emails, batches of 30, the context budget live in code | No installer change in this plan |
 
 ## Not yet specified

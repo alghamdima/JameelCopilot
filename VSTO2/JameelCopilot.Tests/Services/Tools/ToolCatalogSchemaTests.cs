@@ -270,18 +270,12 @@ namespace JameelCopilot.Tests.Services.Tools
             Assert.Contains("tabular export", desc);
             Assert.Contains("columns", desc);
             Assert.Contains("rows", desc);
-            Assert.Contains("styled workbook", desc);
-            Assert.Contains("header", desc);
-            Assert.Contains("autofilter", desc);
-            Assert.Contains("per-column formatting", desc);
             Assert.Contains("vendor lists", desc);
             Assert.Contains("message tables", desc);
             Assert.Contains("aggregations", desc);
             Assert.Contains("structured search-result exports", desc);
             Assert.Contains("outlook_export_pdf", desc);
             Assert.Contains("10000 rows", desc);
-            Assert.Contains("search messages first", desc);
-            Assert.Contains("export projected rows", desc);
             Assert.Contains("Documents", desc);
             Assert.Contains("Reports", desc);
             Assert.Contains("Open/Show-in-folder", desc);
@@ -357,8 +351,6 @@ namespace JameelCopilot.Tests.Services.Tools
             Assert.Contains("Excel", desc);
             Assert.Contains("printable", desc, System.StringComparison.OrdinalIgnoreCase);
             Assert.Contains("shareable report", desc, System.StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("A4", desc);
-            Assert.Contains("no chat UI chrome", desc, System.StringComparison.OrdinalIgnoreCase);
             Assert.Contains("weekly", desc, System.StringComparison.OrdinalIgnoreCase);
             Assert.Contains("customer report", desc, System.StringComparison.OrdinalIgnoreCase);
             Assert.Contains("Open/Show-in-folder", desc);
