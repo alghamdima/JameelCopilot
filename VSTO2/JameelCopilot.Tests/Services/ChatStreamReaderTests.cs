@@ -19,6 +19,31 @@ namespace JameelCopilot.Tests.Services
         private static string ToolFragment(string fragmentJson) =>
             "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[" + fragmentJson + "]}}]}";
 
+        // What an answer cost, from the usage chunk a gateway sends last (it has no choices).
+        [Fact]
+        public void Usage_IsReadFromAChunkWithoutChoices()
+        {
+            var reader = NewReader();
+
+            reader.Feed(Content("hi"));
+            reader.Feed("data: {\"choices\":[],\"usage\":{\"prompt_tokens\":1200,\"completion_tokens\":34,\"total_tokens\":1234}}");
+
+            Assert.Equal(1200, reader.PromptTokens);
+            Assert.Equal(34, reader.CompletionTokens);
+            Assert.Equal("hi", reader.Text);
+        }
+
+        [Fact]
+        public void Usage_IsNull_WhenTheGatewaySendsNone()
+        {
+            var reader = NewReader();
+
+            reader.Feed(Content("hi"));
+
+            Assert.Null(reader.PromptTokens);
+            Assert.Null(reader.CompletionTokens);
+        }
+
         [Fact]
         public void Text_AccumulatesContentDeltas()
         {

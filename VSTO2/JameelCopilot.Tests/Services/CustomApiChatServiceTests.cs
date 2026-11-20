@@ -59,6 +59,53 @@ namespace JameelCopilot.Tests.Services
 
         private JObject Body(int request = 0) => JObject.Parse(_http.RequestBodies[request]);
 
+        private static string Usage(int prompt, int completion) =>
+            "{\"choices\":[],\"usage\":{\"prompt_tokens\":" + prompt + ",\"completion_tokens\":" + completion + "}}";
+
+        // -- what a turn costs ------------------------------------------------
+
+        // Each request's size, summed over the turn's rounds, with the tokens the gateway reported.
+        [Fact]
+        public async Task ATurn_AddsUpItsRequestsAndTheirTokens()
+        {
+            _tools.Queue("outlook_search_messages", "{\"results\":[]}");
+            _http.QueueSse(HttpStatusCode.OK, Sse(ToolCall(0, "c1", "outlook_search_messages", "{}"), Usage(100, 5)));
+            _http.QueueSse(HttpStatusCode.OK, Sse(Text("done"), Usage(180, 7)));
+
+            var result = await Ask();
+
+            Assert.Equal(2, _http.RequestBodies.Count);
+            Assert.Equal(_http.RequestBodies.Sum(b => b.Length), result.RequestChars);
+            Assert.Equal(280, result.PromptTokens);
+            Assert.Equal(12, result.CompletionTokens);
+        }
+
+        // A gateway that answers in one body reports usage beside the message.
+        [Fact]
+        public async Task AWholeAnswer_ReportsItsTokens()
+        {
+            _http.QueueJson(HttpStatusCode.OK,
+                "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"hi\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":50,\"completion_tokens\":2}}");
+
+            var result = await Ask();
+
+            Assert.Equal("hi", result.FinalAssistantText);
+            Assert.Equal(50, result.PromptTokens);
+            Assert.Equal(2, result.CompletionTokens);
+        }
+
+        [Fact]
+        public async Task WithoutUsage_TheTurnStillKnowsItsSize()
+        {
+            _http.QueueSse(HttpStatusCode.OK, Sse(Text("hi")));
+
+            var result = await Ask();
+
+            Assert.Equal(_http.RequestBodies[0].Length, result.RequestChars);
+            Assert.Null(result.PromptTokens);
+            Assert.Null(result.CompletionTokens);
+        }
+
         // -- the request ------------------------------------------------------
 
         [Fact]

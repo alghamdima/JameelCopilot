@@ -145,7 +145,7 @@ namespace JameelCopilot.Services
 
                 Action<string, string> onToolCallStarted = null;
                 if (context.UseTools && !lastRound) onToolCallStarted = (callId, name) => sink.OnToolCallStart(callId, name, "");
-                var answer = await SendAsync(body, sink.OnTokenDelta, onToolCallStarted, cancellationToken)
+                var answer = await SendAsync(body, sink.OnTokenDelta, onToolCallStarted, cancellationToken, result)
                     .ConfigureAwait(false);
 
                 if (answer.Error != null)
@@ -255,15 +255,41 @@ namespace JameelCopilot.Services
         // One request and its answer. Never throws for a failed or cancelled
         // request: the answer says what happened.
         private async Task<Answer> SendAsync(
-            JObject body, Action<string> onText, Action<string, string> onToolCallStarted, CancellationToken cancellationToken)
+            JObject body, Action<string> onText, Action<string, string> onToolCallStarted, CancellationToken cancellationToken,
+            TurnResult turn = null)
         {
+            var json = body.ToString(Formatting.None);
             var reader = new ChatStreamReader(onText, onToolCallStarted);
+            try
+            {
+                return await SendAsync(json, reader, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                // What the request cost, in numbers only.
+                TraceLog.Write("Request: " + Number(json.Length) + " chars, tokens in " + Number(reader.PromptTokens)
+                    + ", out " + Number(reader.CompletionTokens), "CustomApi");
+                if (turn != null)
+                {
+                    turn.RequestChars += json.Length;
+                    turn.PromptTokens = Sum(turn.PromptTokens, reader.PromptTokens);
+                    turn.CompletionTokens = Sum(turn.CompletionTokens, reader.CompletionTokens);
+                }
+            }
+        }
+
+        private static string Number(int? n) => n?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-";
+
+        private static int? Sum(int? total, int? more) => total.HasValue || more.HasValue ? (total ?? 0) + (more ?? 0) : (int?)null;
+
+        private async Task<Answer> SendAsync(string json, ChatStreamReader reader, CancellationToken cancellationToken)
+        {
             try
             {
                 using (var request = new HttpRequestMessage(HttpMethod.Post, Config.ApiBaseUrl.AbsoluteUri.TrimEnd('/') + "/chat/completions"))
                 {
                     request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Config.ApiKey);
-                    request.Content = new StringContent(body.ToString(Formatting.None), Encoding.UTF8, "application/json");
+                    request.Content = new StringContent(json, Encoding.UTF8, "application/json");
 
                     using (var response = await _http.SendAsync(
                         request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
@@ -278,7 +304,7 @@ namespace JameelCopilot.Services
                                 using (var retryReq = new HttpRequestMessage(HttpMethod.Post, Config.ApiBaseUrl.AbsoluteUri.TrimEnd('/') + "/chat/completions"))
                                 {
                                     retryReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Config.ApiKey);
-                                    retryReq.Content = new StringContent(body.ToString(Formatting.None), Encoding.UTF8, "application/json");
+                                    retryReq.Content = new StringContent(json, Encoding.UTF8, "application/json");
                                     using (var retryResp = await _http.SendAsync(retryReq, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
                                     {
                                         if (retryResp.IsSuccessStatusCode)
@@ -402,6 +428,7 @@ namespace JameelCopilot.Services
             }
             var chunk = new JObject(new JProperty("choices", new JArray(new JObject(
                 new JProperty("delta", message), new JProperty("finish_reason", choice["finish_reason"])))));
+            if (whole["usage"] is JObject usage) chunk["usage"] = usage;
             reader.Feed("data: " + chunk.ToString(Formatting.None));
         }
 

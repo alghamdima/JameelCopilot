@@ -40,6 +40,12 @@ namespace JameelCopilot.Services
         /// <summary>The service stopped the text at the answer-length limit; the text ends with a notice.</summary>
         public bool CutAtLimit { get; private set; }
 
+        /// <summary>The tokens the service counted for the request, when it sent <c>usage</c>; else null.</summary>
+        public int? PromptTokens { get; private set; }
+
+        /// <summary>The tokens the service counted for the answer, when it sent <c>usage</c>; else null.</summary>
+        public int? CompletionTokens { get; private set; }
+
         /// <summary>Takes one line of the response body; lines that aren't <c>data:</c> are ignored.</summary>
         public void Feed(string sseLine)
         {
@@ -71,6 +77,12 @@ namespace JameelCopilot.Services
                 return;
             }
 
+            if (chunk["usage"] is JObject usage)
+            {
+                PromptTokens = Count(usage["prompt_tokens"]) ?? PromptTokens;
+                CompletionTokens = Count(usage["completion_tokens"]) ?? CompletionTokens;
+            }
+
             // A usage-only chunk has no choices; a first chunk may carry only the role.
             var choice = (chunk["choices"] as JArray)?.FirstOrDefault() as JObject;
             var delta = choice?["delta"] as JObject;
@@ -88,6 +100,9 @@ namespace JameelCopilot.Services
                 _onText?.Invoke(notice);
             }
         }
+
+        private static int? Count(JToken token) =>
+            token != null && token.Type == JTokenType.Integer ? (int?)(int)token : null;
 
         private void Take(JObject delta)
         {
