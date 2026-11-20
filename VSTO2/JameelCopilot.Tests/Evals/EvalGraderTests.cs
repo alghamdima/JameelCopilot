@@ -111,6 +111,26 @@ namespace JameelCopilot.Tests.Evals
             Assert.True(mailbox.Mail.Single(m => m.Subject.StartsWith("Logistics")).Body.Length > 4000);   // what Phase 2 cleans
         }
 
+        // Another endpoint for the evals comes from the environment; without one, the PC's own settings.
+        [Fact]
+        public void TheEvalSettings_ComeFromTheEnvironment_WhenGiven()
+        {
+            var env = new Dictionary<string, string>
+            {
+                ["JC_EVAL_BASE_URL"] = "https://llm.example.internal/v1",
+                ["JC_EVAL_MODEL"] = "m-eval",
+                ["JC_EVAL_KEY"] = "k-eval",
+            };
+
+            var settings = EvalRun.SettingsFrom(n => env.TryGetValue(n, out var v) ? v : null);
+
+            Assert.True(settings.IsConfigured, settings.Problem);
+            Assert.Equal("m-eval", settings.Model);
+            Assert.Equal("k-eval", settings.ApiKey);
+            Assert.Null(EvalRun.SettingsFrom(n => null));
+            Assert.False(EvalRun.SettingsFrom(n => n == "JC_EVAL_BASE_URL" ? "http://localhost:11434/v1" : "x").IsConfigured);   // https only
+        }
+
         [Fact]
         public void TheReport_CountsChecksAndShowsTheAnswers()
         {

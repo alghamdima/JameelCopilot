@@ -22,6 +22,8 @@ namespace JameelCopilot.Tests.Evals
     /// Writes out\evals\&lt;time&gt;.md: each scenario's checks, rounds and
     /// size, and the answers. It measures; it does not fail on a low score.
     /// Run: $env:JC_EVAL = "1"; .\tools\Build.ps1 -CertThumbprint $thumb -Test -Filter "Category=Eval"
+    /// Another endpoint instead of the PC's settings (fake mail only, never real mail):
+    /// JC_EVAL_BASE_URL and JC_EVAL_MODEL, with the key in JC_EVAL_KEY (the process's or the user's).
     /// </summary>
     [Collection("Config")]
     public class EvalRun
@@ -38,7 +40,7 @@ namespace JameelCopilot.Tests.Evals
         [Trait("Category", "Eval")]
         public async Task TheAgent_OnTheEvalMailbox()
         {
-            using (new ConfigStateScope(MachineSettings.ReadFromRegistry()))
+            using (new ConfigStateScope(SettingsFrom(EvalEnvironment) ?? MachineSettings.ReadFromRegistry()))
             using (var chat = new CustomApiChatService())
             {
                 Assert.True(Config.IsConfigured, Config.Problem);
@@ -54,6 +56,23 @@ namespace JameelCopilot.Tests.Evals
                 File.WriteAllText(path, Report(runs), new UTF8Encoding(false));
                 Console.WriteLine("Eval report: " + path);
             }
+        }
+
+        private static string EvalEnvironment(string name) =>
+            Environment.GetEnvironmentVariable(name) ?? Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.User);
+
+        /// <summary>Settings for another endpoint when JC_EVAL_BASE_URL is set, else null (the PC's own).</summary>
+        internal static MachineSettings SettingsFrom(Func<string, string> environment)
+        {
+            if (string.IsNullOrWhiteSpace(environment("JC_EVAL_BASE_URL"))) return null;
+            var values = new Dictionary<string, object>
+            {
+                ["ApiBaseUrl"] = environment("JC_EVAL_BASE_URL"),
+                ["ApiKeyProtected"] = environment("JC_EVAL_KEY"),
+                ["Model"] = environment("JC_EVAL_MODEL"),
+            };
+            // The key is plain here: it never went through the MSI's protection.
+            return MachineSettings.Read(name => values.TryGetValue(name, out var v) ? v : null, key => key);
         }
 
         // One scenario as one session: each turn goes on from the history the last one left.
