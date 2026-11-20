@@ -53,7 +53,31 @@ Add-in -> POST https://<server>/v1/chat/completions (Windows login, no key)
 - The owner asked whether JameelAI can host it. Research says it already is
   the gateway (below), so design C replaces building a new server.
 
-### C. JameelAI as the gateway (recommended after research)
+### D. LiteLLM as the gateway (recommended, 2026-11-20)
+The owner: JameelAI takes its models from another server running LiteLLM.
+LiteLLM is itself the gateway this plan needs, one hop closer to the model
+and built to pass requests through unchanged (docs.litellm.ai, read
+2026-11-20):
+- Admin UI login: `UI_USERNAME` / `UI_PASSWORD`.
+- Virtual keys (need `DATABASE_URL` and a master key), restricted to models
+  with `"models": [...]`; service account keys; issued and deleted in the UI.
+- Model names in `model_list` (and per-key `aliases`): `jameel-copilot`
+  points at the real model; changing it changes every PC's model.
+- The provider's real key lives in `model_list` / LiteLLM only.
+- No budgets or rate limits unless set (no blocking). `disable_spend_logs:
+  true` stops writing each transaction (global: check JameelAI does not rely
+  on it). Jameel Copilot sends the Windows user name in `user`
+  (`CustomApiChatService` -> `ChatCompletionsWire`), which LiteLLM can log
+  per user; `overwrite_user_with_key_hash` changes only what goes to the
+  provider. To track no one: stop sending `user` in the add-in (one line,
+  with a test), or disable spend logs.
+- JameelAI is left out of the add-in's path: one hop fewer, and no chat
+  pipeline (system prompts, filters) between Jameel Copilot and the model.
+
+Open facts (the owner knows them): is Jameel Copilot's current API address
+already this LiteLLM? Does that LiteLLM have a database (virtual keys)?
+
+### C. JameelAI as the gateway (superseded by D)
 JameelAI (`C:\Users\pc\JameelAI`, FastAPI + Svelte, Docker) already has:
 - An OpenAI-compatible endpoint: `POST /api/chat/completions`, the shape
   Jameel Copilot calls (`{ApiBaseUrl}/chat/completions` with ApiBaseUrl =
