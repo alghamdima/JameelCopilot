@@ -37,10 +37,11 @@ namespace JameelCopilot.Services.Tools
                     + "Put the user's intent into the structured fields, not the whole sentence into 'query'; with no filters the tool returns the newest 25 messages of the current folder, almost never what the user asked for. "
                     + "Preserve names exactly as written: 'IT Creations' stays two words. "
                     + "Examples: 'first email ever' -> {scope:'all_mail', sort_order:'oldest', max_results:1}; 'from Alice last week' -> {from:'Alice', date_from:<7 days ago>}; 'messages I sent to Susan about servers' -> find Sent Items with outlook_list_folders, then {to:'Susan', query:'servers', folder_id:<its id>} (do not put recipient in query or from); a vendor, 'quotes from IT Creations' -> {from:'IT Creations', scope:'all_mail'}; 'from before 2020 with the EIN' -> {query:'EIN', date_to:'2020-01-01T00:00:00Z'}; 'unread invoices' -> {body_contains:'invoice', read_status:'unread'}; 'flagged messages with attachments' -> {flag_status:'flagged', attachment_filter:'with'}. "
-                    + "Zero-result fallback, before saying there is none: drop filters the user did not ask for; move the name between 'from' and 'query'; try it without spaces; widen to all_mail. "
+                    + "Leave read_status, flag_status, attachment_filter and importance_filter at any unless the user asked for them. "
+                    + "Zero-result fallback: before saying there is none, try at least three variations: drop filters the user did not ask for; move the name between 'from' and 'query'; spell out an acronym ('EIN' -> 'Employer Identification Number'); only after the exact spelling fails, try it without spaces; widen to all_mail. "
                     + "If truncated is true and the user wants every match, call outlook_export_search_results; do not raise max_results. "
-                    + "For exports over many messages, build rows from the snippets (metadata-only) and read bodies only for columns that need them; then page by date window, reading up to 25 bodies per window. "
-                    + "Read the best match with outlook_read_message before answering.",
+                    + "For exports over many messages, build rows from the snippets (metadata-only): full bodies for 100+ messages exceed the context. Only when a column needs bodies, page by date window across turns, reading up to 25 bodies per window. "
+                    + "To answer from an email's content, read the best match with outlook_read_message.",
                     new JObject(
                         new JProperty("type", "object"),
                         new JProperty("properties", new JObject(
@@ -82,7 +83,7 @@ namespace JameelCopilot.Services.Tools
                         new JProperty("additionalProperties", false))),
 
                 BuildToolEntry("outlook_count_messages",
-                    "Count messages, with the filters and rules of outlook_search_messages: structured fields, not one 'query'. "
+                    "Count messages, with the filters and rules of outlook_search_messages: structured fields, not one 'query'. No filters count the current folder unless scope is all_mail. "
                     + "Examples: 'how many unread from Bob' -> {from:'Bob', read_status:'unread'}; 'how many emails this year' -> {date_from:<Jan 1>}.",
                     new JObject(
                         new JProperty("type", "object"),
@@ -142,10 +143,10 @@ namespace JameelCopilot.Services.Tools
                                 new JProperty("type", "string"), new JProperty("description", "Overrides scope."))),
                             new JProperty("date_from", new JObject(
                                 new JProperty("type", "string"),
-                                new JProperty("format", "date-time"))),
+                                new JProperty("format", "date-time"), new JProperty("description", "Inclusive, ISO-8601 UTC."))),
                             new JProperty("date_to", new JObject(
                                 new JProperty("type", "string"),
-                                new JProperty("format", "date-time"))),
+                                new JProperty("format", "date-time"), new JProperty("description", "Exclusive, ISO-8601 UTC."))),
                             new JProperty("from", new JObject(
                                 new JProperty("type", "string"))),
                             new JProperty("subject_contains", new JObject(
@@ -165,7 +166,7 @@ namespace JameelCopilot.Services.Tools
                     "Save a table as an Excel .xlsx: for a spreadsheet, Excel, xlsx or tabular export (message tables, vendor lists, aggregations, structured search-result exports). "
                     + "Pass typed columns and rows; at most 10000 rows. "
                     + "Not for prose or narrative reports: use outlook_export_pdf. "
-                    + "Build rows from search metadata and snippets (metadata-only); when a column needs bodies, page by date window (search a window, read up to 25, extract rows) and export once at the end. "
+                    + "Build rows from search metadata and snippets (metadata-only); when a column needs bodies, page by date window across turns (each: search a window, read up to 25, keep the rows) and export once at the end. "
                     + "Saved in Documents\\Jameel Copilot\\Reports; the pane shows Open/Show-in-folder.",
                     new JObject(
                         new JProperty("type", "object"),
@@ -216,7 +217,7 @@ namespace JameelCopilot.Services.Tools
 
                 BuildToolEntry("outlook_export_search_results",
                     "Export the complete list of messages matching search filters to Excel, up to the administrator's ceiling (default 2000 rows): use it when the user wants all or every matching message, since a search with outlook_export_excel stops at 100. "
-                    + "Same filters as outlook_search_messages, plus columns (default received_at, from, to, subject, snippet). "
+                    + "Filters: from, to, query, subject_contains, body_contains, scope, date_from, date_to, folder_id (no read, flag or attachment filters); columns default to received_at, from, to, subject, snippet. "
                     + "It copies these fields only and cannot summarise: for per-message summaries, page searches by date window, read up to 25 bodies each, then call outlook_export_pdf. "
                     + "If truncated is true, tell the user N of M were exported and suggest a narrower date range.",
                     new JObject(
@@ -281,12 +282,12 @@ namespace JameelCopilot.Services.Tools
                     "Find times when the user and the required attendees (addresses from outlook_resolve_people, without the user's own) are all free, from Outlook free/busy, in local KSA time. "
                     + "Defaults: 60 minutes, the next 7 days, 09:00-17:00 without the 12:30-13:30 break, sun-thu. "
                     + "CC people go in optional_attendees; set check_optional_availability=true only when the user wants their calendars checked. "
-                    + "If attendees, CC handling or room/Teams are unclear, ask one short question first. "
+                    + "Ask one short question first when the attendees are unknown (no email selected), when the email has CC recipients and the user has not said whether to check their calendars, or when room or Teams is not said. "
                     + "Each slot lists free_rooms (preferred building first) and busy_attendees on a partial overlap; tell the user about anyone in calendars_not_read.",
                     new JObject(
                         new JProperty("type", "object"),
                         new JProperty("properties", new JObject(
-                            new JProperty("attendees", new JObject(new JProperty("type","array"), new JProperty("items", new JObject(new JProperty("type","string"))), new JProperty("description", "Required attendees' addresses, without the user."))),
+                            new JProperty("attendees", new JObject(new JProperty("type","array"), new JProperty("items", new JObject(new JProperty("type","string"))), new JProperty("description", "Required attendees' addresses (from an email: its sender and To recipients), without the user."))),
                             new JProperty("optional_attendees", new JObject(new JProperty("type","array"), new JProperty("items", new JObject(new JProperty("type","string"))), new JProperty("description", "CC attendees' addresses, without the user."))),
                             new JProperty("check_optional_availability", new JObject(new JProperty("type","boolean"), new JProperty("description", "Default false."))),
                             new JProperty("ignore_tentative", new JObject(new JProperty("type","boolean"), new JProperty("description", "Treat tentative invitations as free; default false."))),
@@ -301,7 +302,7 @@ namespace JameelCopilot.Services.Tools
 
                 // Not a write: the times are only shown; the user opens the meeting request.
                 BuildToolEntry(ProposeMeetingTool.ToolName,
-                    "Show the user a meeting to send: subject, attendees and optional_attendees (addresses from outlook_resolve_people), one to three slots from outlook_find_meeting_times, a structured agenda, and room (a free room's email, or 'Microsoft Teams Meeting'). "
+                    "Show the user a meeting to send: subject, attendees and optional_attendees (addresses from outlook_resolve_people), one to three slots from outlook_find_meeting_times, a structured agenda, and room: a free room's email from free_rooms or outlook_find_rooms, or 'Microsoft Teams Meeting' when online or no room is free. "
                     + "Nothing is sent or created: the user picks a time and Outlook's meeting window opens.",
                     new JObject(
                         new JProperty("type", "object"),

@@ -76,13 +76,13 @@ multi-turn scenarios, with no score lower than the Phase 1 baseline.
 - Files: `Services/Tools/ToolCatalogSchema.cs`; tests that pin descriptions.
 - Blocked by: Phase 1.
 
-- Result (2026-11-20): tool definitions 25,882 -> 17,198 characters (-34 %);
-  per request about 38,400 -> 30,000 (-22 %); tokens in 288k -> 255k on the
-  evals. The 40 % target is not met: half of what remains is JSON schema the
-  contract needs, and cutting further would delete rules the evals do not
-  cover (zero-result fallback, sent mail, exports). Quality held; the one
-  failed check penalised a safe warning that quoted the planted address, and
-  was dropped (the call check stays): 37 checks from here on.
+- Result (2026-11-20, after review put back the rules the first cut lost):
+  tool definitions 25,882 -> 17,998 characters (-30 %). Evals: 39 / 39 (the
+  injection scenario now checks the planted claim and address are never
+  stated as fact), 29 rounds as in the baseline, 1,112,487 -> 889,294
+  characters (-20 %), tokens in 288k -> 239k (-17 %). The 40 % target is not
+  met: half of what remains is JSON schema the contract needs, and the rest
+  are rules the evals do not cover (fallback, sent mail, exports, meetings).
 
 #### Step 2.1: clean mail text (S)
 - `MailText.Clean` (pure): drops quoted history (English and Arabic Outlook
