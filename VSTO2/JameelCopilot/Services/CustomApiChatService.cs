@@ -81,6 +81,8 @@ namespace JameelCopilot.Services
             if (toolHost == null) throw new ArgumentNullException(nameof(toolHost));
             if (sink == null) sink = new ChatEventSink();
 
+            // Earlier turns' tool results go as records; this turn's stay whole.
+            HistoryCompactor.CompactEarlierTurns(context.History);
             context.History.Add(new JObject(
                 new JProperty("type", "message"),
                 new JProperty("role", "user"),

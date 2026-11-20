@@ -107,6 +107,13 @@ multi-turn scenarios, with no score lower than the Phase 1 baseline.
 - Test seams: `HistoryCompactorTests`; the wire still pairs calls and results.
 - Blocked by: 2.1.
 
+- Result (2026-11-20): `HistoryCompactor` at a turn's start; a record keeps
+  every field but the long texts (body, snippet, attachment text) and a
+  list's first 10 items, so "who was copied" is answered without a re-read
+  (it was, in the evals). Evals 39 / 39. The eval mailbox's earlier results
+  are small (34,010 against 33,970 on the third follow-up); on a read of a
+  long email (8,000 characters) a record is under 400 (a test holds it).
+
 #### Step 2.3: long turns stay inside a budget (S)
 - Within a turn, when the request passes a character budget, results older
   than the last two rounds become records. The round-6 notice stays unless

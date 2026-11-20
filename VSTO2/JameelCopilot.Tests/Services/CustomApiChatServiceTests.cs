@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -104,6 +105,31 @@ namespace JameelCopilot.Tests.Services
             Assert.Equal(_http.RequestBodies[0].Length, result.RequestChars);
             Assert.Null(result.PromptTokens);
             Assert.Null(result.CompletionTokens);
+        }
+
+        // A later turn sends an earlier turn's emails as a record; this turn's results go whole.
+        [Fact]
+        public async Task ALaterTurn_SendsEarlierEmailsAsARecord_AndItsOwnWhole()
+        {
+            var earlierBody = "EARLIER-BODY " + new string('e', 2000);
+            var history = new List<JObject>
+            {
+                new JObject(new JProperty("type", "message"), new JProperty("role", "user"), new JProperty("content", "Read the Atlas email")),
+                new JObject(new JProperty("type", "function_call"), new JProperty("call_id", "c0"), new JProperty("name", "outlook_read_message"), new JProperty("arguments", "{\"message_id\":\"m6\"}")),
+                new JObject(new JProperty("type", "function_call_output"), new JProperty("call_id", "c0"),
+                    new JProperty("output", new JObject(new JProperty("id", "m6"), new JProperty("subject", "Atlas risk register"), new JProperty("body_plaintext", earlierBody)).ToString(Formatting.None))),
+                new JObject(new JProperty("type", "message"), new JProperty("role", "assistant"), new JProperty("content", "The top risk is the migration.")),
+            };
+            var thisBody = "THIS-TURN-BODY " + new string('t', 2000);
+            _tools.Queue("outlook_read_message", new JObject(new JProperty("id", "m7"), new JProperty("body_plaintext", thisBody)).ToString(Formatting.None));
+            _http.QueueSse(HttpStatusCode.OK, Sse(ToolCall(0, "c1", "outlook_read_message", "{\"message_id\":\"m7\"}")));
+            _http.QueueSse(HttpStatusCode.OK, Sse(Text("done")));
+
+            await Ask(new ConversationContext { SystemInstructions = "S", History = history });
+
+            Assert.All(_http.RequestBodies, b => Assert.DoesNotContain("EARLIER-BODY", b));
+            Assert.All(_http.RequestBodies, b => Assert.Contains("Atlas risk register", b));
+            Assert.Contains("THIS-TURN-BODY", _http.RequestBodies[1]);
         }
 
         // -- the request ------------------------------------------------------

@@ -312,6 +312,7 @@
     <Compile Include="Services\Chat\ConversationStore.cs" />
     <Compile Include="Services\Chat\StopReason.cs" />
     <Compile Include="Services\Chat\TurnResult.cs" />
+    <Compile Include="Services\Chat\HistoryCompactor.cs" />
     <Compile Include="Services\ApiErrors.cs" />
     <Compile Include="Services\ApiKeyProtector.cs" />
     <Compile Include="Services\ChatCompletionsWire.cs" />
