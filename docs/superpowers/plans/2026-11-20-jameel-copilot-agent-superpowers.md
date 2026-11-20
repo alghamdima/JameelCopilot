@@ -208,4 +208,4 @@ multi-turn scenarios, with no score lower than the Phase 1 baseline.
 | 2 Context | done: tool definitions -30 %, mail cleaned and cut at 8,000, earlier turns as records, long turns within a budget; evals 39/39 at every step |
 | 3 Period summary | done: outlook_summarize_period; evals 46/46 |
 | 4 Visible plan | skipped under its own condition: the evals show no long request needing it (every scenario in 5 rounds or fewer; a period's summary in 2) |
-| 5 Docs and MSI | docs done; MSI 1.8.0 next |
+| 5 Docs and MSI | done: README, CLAUDE.md, Deploy/README.txt; `out\JameelCopilot-1.8.0-x64.msi` (dev certificate; SHA256 48212D34B60E7EB56DE5EF183CB4D130DC838E7861BEDA13CB20E13E786126EA); acceptance checklist on a company PC still to run |
