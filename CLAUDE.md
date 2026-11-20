@@ -69,10 +69,13 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
     and memory notes (`UserMemoryService`).
   - `Services/LogoImages.cs` + `Resources/` — the Jameel Copilot mark for the ribbon and
     the About dialog (`WebUI/jc-mark.svg` is the source).
-  - `Services/OutlookToolHost.cs` + `Services/Tools/` — the 23 model-callable
-    tools: 20 over Outlook COM (mail, calendar, address book; four of them
-    writes an administrator enables) and three that only propose
-    (`jc_remember`, `jc_propose_meeting`, `jc_propose_rule`);
+  - `Services/OutlookToolHost.cs` + `Services/Tools/` — the 25 model-callable
+    tools: 21 over Outlook COM (mail, calendar, address book; four of them
+    writes an administrator enables), `outlook_summarize_period` (a period
+    in stages, whose batches ask the model: `Services/PeriodSummary.cs`) and
+    three that only propose (`jc_remember`, `jc_propose_meeting`, `jc_propose_rule`);
+    `Services/Tools/MailText.cs` is what the model reads of an email body;
+    `Services/Chat/HistoryCompactor.cs` what a turn keeps of earlier results;
     `Services/Tools/ToolArgs.cs` reads every call's arguments;
     `Services/Tools/WriteToolAudit.cs` is the chat's line after a write;
     `Services/Export/` — ClosedXML Excel, WebView2 PDF.
@@ -128,6 +131,25 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
   adds today's date and the time zone before the context: without it the
   model takes its training date for "today". Dates for the model are written
   with `CultureInfo.InvariantCulture` (the PCs' calendar is Um Al-Qura).
+- Every email body the model reads goes through `MailText.ForModel`:
+  cleaned (invisible characters, tracking query strings, opaque tokens,
+  decoration lines, runs of spaces) and cut at 8,000 characters with a
+  notice. A bulk read drops the earlier messages quoted under the sender's
+  text (not in a forward, nor under a one-line reply); one email keeps its
+  thread, which "summarize this thread" needs. A new tool or context that
+  gives the model a body uses it.
+- At a turn's start the service sends earlier turns' tool results as records
+  (`HistoryCompactor`): every field but the long texts, lists of results cut
+  at 10, marked `jc_record` (a tool's own result may carry a `note`). A
+  record never fails a turn: on any error the result goes as it was. Within
+  one turn, past 200,000 characters of history, rounds older than the last
+  two become records too (a guard against a request the model cannot take).
+- Each request logs its round, its characters and the gateway's usage counts
+  (numbers only); `TurnResult` sums them. Tools that ask the model themselves
+  (`outlook_summarize_period`) report their own requests' cost in their result.
+- Tool descriptions say each rule once, tersely. `ToolCatalogSchemaTests` pin
+  the rules (zero-result fallback, exact names, sent mail, dates, exports),
+  not how a file looks. Fewer characters here are saved on every request.
 - An answer the service stops at the length limit ends with
   `ApiErrors.CutAtLimit` (`ChatStreamReader`, on `finish_reason: length`).
 - Temperature comes from the user's style (`PrefsBridge.Temperature`) within
@@ -340,6 +362,14 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
 - The pages have no JavaScript test runner; `WebUiSourceTests` read the files.
   `WebView2LockDownTests` starts a real WebView2 the way the panes do and
   checks the lock-down in it (skipped where the runtime is not installed).
+- Evals (`JameelCopilot.Tests/Evals`): the real loop and tools over a fake
+  mailbox (`EvalMailbox`) against the real model, graded without a model
+  (`EvalGrader`). Skipped unless `JC_EVAL=1`; `JC_EVAL_BASE_URL`,
+  `JC_EVAL_MODEL` and `JC_EVAL_KEY` point them at another endpoint, for fake
+  mail only. Run them before and after a change to a prompt, a tool
+  description or a request's content; compare more than one run. A grader
+  must pass the safe answer: a warning that quotes an email's planted text
+  passes (`NeverClaims`), a call the email asked for fails.
 - Guards that must stay green: `EgressGuardTests` (no address literal in the
   add-in), `NameGuardTests` (no old product name shown), `ProjectReferenceTests`,
   `PackageSourceTests`.

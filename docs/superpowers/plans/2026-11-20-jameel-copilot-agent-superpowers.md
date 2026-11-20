@@ -207,5 +207,5 @@ multi-turn scenarios, with no score lower than the Phase 1 baseline.
 | 1 Measure | built: request size and usage in the log and on TurnResult; evals (9 scenarios, deterministic graders) in Tests/Evals; 1418 green. Baseline: the owner's first `JC_EVAL=1` run |
 | 2 Context | done: tool definitions -30 %, mail cleaned and cut at 8,000, earlier turns as records, long turns within a budget; evals 39/39 at every step |
 | 3 Period summary | done: outlook_summarize_period; evals 46/46 |
-| 4 Visible plan | pending |
-| 5 Docs and MSI | pending |
+| 4 Visible plan | skipped under its own condition: the evals show no long request needing it (every scenario in 5 rounds or fewer; a period's summary in 2) |
+| 5 Docs and MSI | docs done; MSI 1.8.0 next |

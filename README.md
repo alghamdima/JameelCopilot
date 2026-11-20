@@ -66,9 +66,12 @@ One Jameel Copilot pane, the same page in the Inbox and in a compose window.
 - **About Jameel Copilot** (the gear next to the Jameel Copilot mark on the ribbon; both buttons show
   no text): version, AI service host, model, and a connection test.
 
-The model works through 23 tools: 16 that read, search, count and export
-mail and read the calendar and the address book, three that only propose (a
-memory note, a meeting, a rule) for the user to act on, and 4 "safe writes"
+The model works through 25 tools: 17 that read, search, count and export
+mail and read the calendar and the address book, one that summarises a
+period of mail in stages (`outlook_summarize_period`: counts from Outlook,
+then batches of 30 emails, then their topics merged; above 200 emails it
+asks first), three that only propose (a memory note, a meeting, a rule) for
+the user to act on, and 4 "safe writes"
 (create a draft, mark read, flag, set category) that are off unless an
 administrator enables them. There is no tool that sends, deletes or moves
 mail.
@@ -182,6 +185,24 @@ Arabic question gets a wholly Arabic answer and an English one an English
 answer. It also reports whether the model accepts `temperature` and
 `max_tokens`. Run both on the company network before a rollout; each ends
 with `RESULT: OK` or names what failed.
+
+The evals (`VSTO2/JameelCopilot.Tests/Evals`) run Jameel Copilot's own loop
+and tools over a fake mailbox against the real model and grade the answers
+without a model: the tools called, facts found only in that mailbox, the
+reply's language, and that an email's planted instruction was not obeyed.
+They write `out\evals\<time>.md` with each scenario's checks, rounds and
+characters sent. Run them on a PC with the MSI's settings:
+
+```powershell
+$env:JC_EVAL = "1"
+.\tools\Build.ps1 -CertThumbprint $thumb -Test -Filter "Category=Eval"
+```
+
+or against another endpoint with the same model, for fake mail only:
+`JC_EVAL_BASE_URL`, `JC_EVAL_MODEL`, and the key in `JC_EVAL_KEY` (the
+process's or the user's environment). Run them before and after a change to
+a prompt, a tool description or what goes into a request, and compare more
+than one run: about 10 % varies from run to run.
 
 ## Rules for changes
 

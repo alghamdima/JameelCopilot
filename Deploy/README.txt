@@ -467,6 +467,14 @@ rollout. Each line should be true.
       email about budgets this year, by month"): it ends with an answer, not
       an error. Its last search round asks the service for tool_choice
       "none"; a gateway that refuses that value fails here.
+  [ ] "Summarize my email from the last week": the answer has counts, top
+      senders, topics and what needs a reply (the tool outlook_summarize_period),
+      not a search and a read of each email. Ask for a period of more than 200
+      emails: Jameel Copilot first says how many and the estimated tokens and goes
+      on only after you agree; Stop while it works ends it.
+  [ ] Select an email with a long quoted thread and ask "Summarize this thread":
+      the earlier messages are in the summary. Ask about an email with a tracking
+      link: the answer still names the document a SharePoint link points to.
   [ ] Today's agenda lists today's meetings with the right times (check one
       repeating meeting, and one occurrence of a repeating meeting moved to
       another time today: it shows once, at its new time). Schedule a meeting on an email shows times; a
