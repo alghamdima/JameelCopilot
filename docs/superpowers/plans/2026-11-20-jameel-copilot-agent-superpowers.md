@@ -1,0 +1,136 @@
+# Jameel Copilot: the agent's next stage (measure, context, long jobs, plans)
+
+Branch: `feat/agent-superpowers` (on `refactor/pane-split`, not yet in main).
+Design source: `docs/superpowers/specs/2026-11-13-jameel-copilot-agent-design.md`
+(5.6 token budget, 6 order of work), whose Phase 2 was never built.
+
+## Where the agent stands (research, 2026-11-20)
+
+- One loop, `CustomApiChatService.RunTurnAsync`: up to 16 rounds, tools run
+  in parallel within a round, the last round answers with `tool_choice: "none"`.
+  It is already an agent; no framework is needed (LangGraph and DeepAgents
+  are Python/JS; a .NET framework brings dependencies into Outlook's process
+  and its own HTTP client past the add-in's network rules).
+- **Every round re-sends the whole history.** Nothing compacts it: an email
+  read costs up to 32 KB (`MaxBodyChars`) in every later round, and both
+  panes keep every tool result in `ConversationStore` for the whole session,
+  so later turns re-send earlier turns' emails too. Long sessions grow slow,
+  costly, and can pass the model's context window.
+- The "CRITICAL TOOL BUDGET NOTICE" from round 6 is a symptom of the above.
+- No token use is measured: the stream reader skips `usage`, nothing logs
+  request size.
+- No way to judge a prompt or tool change against the real model, beyond
+  `Probe-Language.ps1` (language only).
+- The owner's stated need, "a summary of a whole month cannot fit one
+  conversation" (spec 1), has no answer yet.
+
+## Phases
+
+### Phase 1: measure (Size: S)
+Verified when: every turn logs its size; an eval run against the real model
+writes a report of scores and token use.
+
+#### Step 1.1: turn size in the log (S)
+- Each request logs its character count and round; a turn logs rounds and
+  total characters, and the gateway's `usage` counts when it sends them.
+  Counts only (CLAUDE.md log rules).
+- Verification: `.\tools\Build.ps1 -Test`; a test feeds a usage chunk.
+- Files: `Services/ChatStreamReader.cs`, `Services/CustomApiChatService.cs`,
+  `TurnResult`.
+- Blocked by: none.
+
+#### Step 1.2: evals (M)
+- `JameelCopilot.Tests/Evals/`: a fake mailbox (about 30 emails, generic
+  names, example.com, Arabic and English), scenarios (question, tools that
+  must or must not be called, facts the answer must hold, its language),
+  deterministic graders. Runs the real loop with the real settings only when
+  `JC_EVAL=1` (the owner, on the company network); skipped otherwise.
+  Writes `out\evals\<date>.md`: score per scenario, rounds, characters.
+- Verification: `JC_EVAL=1 .\tools\Build.ps1 -Test -Filter "Category=Eval"`
+  (owner); graders unit-tested in the normal run.
+- Files: `Tests/Evals/*`, `Tests/Services/Tools/MinimalSurface.cs` (reused).
+- Blocked by: 1.1.
+
+### Phase 2: context (Size: M)
+Verified when: the eval report shows at least half the characters on the
+multi-turn scenarios, with no score lower than the Phase 1 baseline.
+
+#### Step 2.1: clean mail text (S)
+- `MailText.Clean` (pure): drops quoted history (English and Arabic Outlook
+  markers, `From:`/`من:` blocks), tracking URLs, opaque 60+ character tokens,
+  zero-width and control characters; collapses whitespace. Applied to bodies
+  in the read tools' output, not in `LiveOutlookSurface`.
+- Body cap 8,000 characters with `"truncated": true`.
+- Test seams: `MailTextTests` (cases in both languages), read tool tests.
+- Blocked by: Phase 1.
+
+#### Step 2.2: earlier turns as records (S)
+- At a turn's start the service replaces earlier turns' tool results with a
+  one-line record per call (tool, ids and subjects found), so "open the
+  second one" still resolves. The current turn keeps everything.
+- Test seams: `HistoryCompactorTests`; the wire still pairs calls and results.
+- Blocked by: 2.1.
+
+#### Step 2.3: long turns stay inside a budget (S)
+- Within a turn, when the request passes a character budget, results older
+  than the last two rounds become records. The round-6 notice stays unless
+  the evals show it can go (decided by the report, not by guess).
+- Blocked by: 2.2.
+
+### Phase 3: a period's summary (Size: M)
+
+#### Step 3.1: `outlook_summarize_period` (M)
+- Facts in code (counts by sender, day, unread, flagged, replied) with the
+  existing aggregate code; then mail in batches of 30 (cleaned, header and
+  excerpt), each summarised in its own one-shot request (`PeriodSummary.
+  Instructions(language)`, CLAUDE.md pattern), merged in one more. Only the
+  merged summary enters the chat. Automated mail skipped unless asked.
+- Above 200 emails the tool answers with the count and an estimate, and the
+  model asks the user; the user's yes calls it again. No new card.
+- Stop works between batches; progress shows as the tool's working line.
+- Blocked by: Phase 2.
+
+### Phase 4: a visible plan (Size: S)
+
+#### Step 4.1: `jc_plan` (S)
+- Propose-only, as `jc_remember`: the model lists the steps of a long
+  request and ticks them; the page shows a checklist under the answer. A
+  new plan replaces the old. Untrusted text, rendered as text.
+- Files: `Services/Tools/PlanTool.cs`, `WebUI/chat.js`, prompt line,
+  `WebUiSourceTests`.
+- Blocked by: Phase 3 (evals show whether long requests need it).
+
+### Phase 5: docs and MSI (Size: XS)
+- CLAUDE.md, `README.md`, `Deploy/README.txt` (acceptance lines for the
+  summary and the plan); MSI 1.8.0.
+
+## Decision log
+| Decision | Chosen option | Why |
+| --- | --- | --- |
+| Framework | None: build on `RunTurnAsync` | Lightness in Outlook's process, one HTTP path, tested gateway quirks; Chat Completions keeps a server-side agent possible later |
+| Order | Measure, context, period summary, plan | Nothing improves without a measure; context is the largest cost and the cause of failing long turns |
+| Long jobs | Code-driven stages, not a free sub-agent | Predictable cost and Stop; the spec's `summarize_period` design |
+
+## Not yet specified
+- Phase 1: does the gateway send `usage` in a streamed answer without
+  `stream_options`? Observed in the first eval run; the log works without it.
+- Phase 2: the character budget for 2.3; set from the Phase 1 report.
+- A general sub-agent (`jc_delegate`, a task in its own context): fog until
+  the evals show where turns fail.
+
+## Always / Never
+- Always: each step its own commit, `Build.ps1 -Test` green, `/code-review
+  high` and a code-quality pass; CLAUDE.md rules (log content, ToolArgs,
+  ApiErrors, untrusted model output).
+- Never: a framework or new NuGet package; a new network destination; send,
+  delete or move tools; new HKLM settings or installer changes; real mail in
+  tests or evals.
+
+## Progress
+| Phase | Status |
+| --- | --- |
+| 1 Measure | pending approval |
+| 2 Context | pending |
+| 3 Period summary | pending |
+| 4 Visible plan | pending |
+| 5 Docs and MSI | pending |
