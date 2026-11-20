@@ -120,11 +120,15 @@ multi-turn scenarios, with no score lower than the Phase 1 baseline.
   the evals show it can go (decided by the report, not by guess).
 - Blocked by: 2.2.
 
-- Result (2026-11-20): past 48,000 characters of history in one turn,
-  results older than its last two rounds go as records
-  (`HistoryCompactor.TurnBudgetChars`, a fixed number until the model's
-  window is known). The round-6 notice stays: the evals never reach six
-  rounds, so they cannot show it can go.
+- Result (2026-11-20, after review): an overflow guard, not a budget. Past
+  200,000 characters of history in one turn, results older than its last two
+  rounds go as records marked "shortened to fit; answer from what is left"
+  (no "call again", which could loop). The baseline never passed about 40,000
+  per request, so a lower number would strip bodies a report needs (in the
+  last round too) for no saving. A fixed number until the model's window is
+  known. The round-6 notice stays. End of Phase 2 on the evals: 39 / 39,
+  928,943 characters against 1,112,487; per request about 30,000 against
+  38,400 (-22 %).
 
 ### Phase 3: a period's summary (Size: M)
 

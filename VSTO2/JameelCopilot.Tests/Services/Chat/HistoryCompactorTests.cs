@@ -133,9 +133,9 @@ namespace JameelCopilot.Tests.Services.Chat
             JObject Output(string id) => new JObject(new JProperty("type", "function_call_output"), new JProperty("call_id", id), new JProperty("output", Search(25)));
             var history = new List<JObject> { Output("c1"), Output("c2"), Output("c3") };
 
-            HistoryCompactor.CompactBefore(history, 1);
+            HistoryCompactor.CompactBefore(history, 1, HistoryCompactor.FitNote);
 
-            Assert.Contains(HistoryCompactor.Marker, (string)history[0]["output"]);
+            Assert.Contains(HistoryCompactor.FitNote, (string)history[0]["output"]);
             Assert.DoesNotContain(HistoryCompactor.Marker, (string)history[1]["output"]);
             Assert.DoesNotContain(HistoryCompactor.Marker, (string)history[2]["output"]);
             Assert.Equal(3 * Search(25).Length - Search(25).Length + ((string)history[0]["output"]).Length, HistoryCompactor.Size(history));

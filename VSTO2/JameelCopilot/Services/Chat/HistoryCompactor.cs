@@ -14,20 +14,23 @@ namespace JameelCopilot.Services.Chat
     /// counts) except the long texts, and a list of results keeps its first
     /// items. "Open the second one" or "who was copied" still resolve; for
     /// what was left out, the model calls the tool again. The current turn
-    /// keeps its results whole.
+    /// keeps its results whole, unless it grows past <see cref="TurnBudgetChars"/>:
+    /// then its older rounds become records too, so the request still fits.
+    /// The history the pane stores is what the requests held.
     /// </summary>
     internal static class HistoryCompactor
     {
         // Its own name: a tool's result may carry a "note" of its own (outlook_resolve_people does).
         internal const string Marker = "jc_record";
         internal const string Note = "Shortened result of an earlier turn: long texts, and the items of a list past the first 10, are left out. Call the tool again for what is missing.";
+        internal const string FitNote = "Shortened to keep this request within its limit: long texts, and the items of a list past the first 10, are left out. Answer from what is left.";
 
         /// <summary>
-        /// Past this many characters of history inside one turn, results older than its last two rounds go as
-        /// records. shortcut: a fixed number until the model's context window is known (agent design 9.1); then
-        /// a share of that window.
+        /// A guard against a request the model cannot take, not a bound: past this many characters of history,
+        /// a turn's results older than its last two rounds go as records (the evals' turns stay far below it).
+        /// shortcut: a fixed number until the model's context window is known (agent design 9.1); then a share of it.
         /// </summary>
-        internal const int TurnBudgetChars = 48000;
+        internal const int TurnBudgetChars = 200000;
 
         // A count, an error or a short answer stays as it was.
         private const int KeepWholeUpTo = 500;
@@ -35,10 +38,10 @@ namespace JameelCopilot.Services.Chat
         private static readonly HashSet<string> TextFields = new HashSet<string> { "body_plaintext", "snippet", "content_plaintext", "quoted_plaintext" };
 
         /// <summary>Replaces each tool result in the history (all of earlier turns) with its record; a copy, never the stored item.</summary>
-        public static void CompactEarlierTurns(IList<JObject> history) => CompactBefore(history, history.Count);
+        public static void CompactEarlierTurns(IList<JObject> history) => CompactBefore(history, history.Count, Note);
 
-        /// <summary>Replaces each tool result before <paramref name="end"/> with its record, as a copy.</summary>
-        public static void CompactBefore(IList<JObject> history, int end)
+        /// <summary>Replaces each tool result before <paramref name="end"/> with its record, as a copy, marked with <paramref name="note"/>.</summary>
+        public static void CompactBefore(IList<JObject> history, int end, string note)
         {
             for (var i = 0; i < end && i < history.Count; i++)
             {
@@ -48,7 +51,7 @@ namespace JameelCopilot.Services.Chat
                 string record;
                 try
                 {
-                    record = Record(output);
+                    record = Record(output, note);
                 }
                 catch (Exception ex)
                 {
@@ -69,9 +72,9 @@ namespace JameelCopilot.Services.Chat
 
         private static int Length(JToken token) => token != null && token.Type == JTokenType.String ? ((string)token).Length : 0;
 
-        internal static string Record(string output)
+        internal static string Record(string output, string note = Note)
         {
-            if (output == null || output.Length <= KeepWholeUpTo) return output;
+            if (output == null || output.Length <= KeepWholeUpTo || output.StartsWith("{\"" + Marker + "\"", StringComparison.Ordinal)) return output;
             JObject result;
             try
             {
@@ -80,11 +83,11 @@ namespace JameelCopilot.Services.Chat
             catch (JsonException)
             {
                 var end = char.IsHighSurrogate(output[KeepWholeUpTo - 1]) ? KeepWholeUpTo - 1 : KeepWholeUpTo;
-                return output.Substring(0, end) + " [" + Note + "]";
+                return output.Substring(0, end) + " [" + note + "]";
             }
             if (result[Marker] != null) return output;   // a record already
             Shorten(result);
-            result.AddFirst(new JProperty(Marker, Note));
+            result.AddFirst(new JProperty(Marker, note));
             return result.ToString(Formatting.None);
         }
 

@@ -136,7 +136,7 @@ namespace JameelCopilot.Tests.Services
         [Fact]
         public async Task ALongTurn_PastTheBudget_KeepsItsLastTwoRoundsWhole()
         {
-            string Read(string tag) => new JObject(new JProperty("id", tag), new JProperty("body_plaintext", tag + "-BODY " + new string('x', 20000))).ToString(Formatting.None);
+            string Read(string tag) => new JObject(new JProperty("id", tag), new JProperty("body_plaintext", tag + "-BODY " + new string('x', 80000))).ToString(Formatting.None);
             foreach (var tag in new[] { "R1", "R2", "R3" }) _tools.Queue("outlook_read_message", Read(tag));
             _http.QueueSse(HttpStatusCode.OK, Sse(ToolCall(0, "c1", "outlook_read_message", "{\"message_id\":\"R1\"}")));
             _http.QueueSse(HttpStatusCode.OK, Sse(ToolCall(0, "c2", "outlook_read_message", "{\"message_id\":\"R2\"}")));
@@ -151,6 +151,24 @@ namespace JameelCopilot.Tests.Services
             Assert.Contains("\\\"id\\\":\\\"R1\\\"", _http.RequestBodies[3]);   // the record keeps the id
             Assert.Contains("R2-BODY", _http.RequestBodies[3]);
             Assert.Contains("R3-BODY", _http.RequestBodies[3]);
+            Assert.Contains(HistoryCompactor.FitNote, _http.RequestBodies[3]);
+        }
+
+        // Under the budget, a long turn keeps every result whole: the guard is for a request the model cannot take.
+        [Fact]
+        public async Task ALongTurn_UnderTheBudget_KeepsEveryResultWhole()
+        {
+            foreach (var tag in new[] { "R1", "R2", "R3" })
+                _tools.Queue("outlook_read_message", new JObject(new JProperty("id", tag), new JProperty("body_plaintext", tag + "-BODY " + new string('x', 8000))).ToString(Formatting.None));
+            _http.QueueSse(HttpStatusCode.OK, Sse(ToolCall(0, "c1", "outlook_read_message", "{\"message_id\":\"R1\"}")));
+            _http.QueueSse(HttpStatusCode.OK, Sse(ToolCall(0, "c2", "outlook_read_message", "{\"message_id\":\"R2\"}")));
+            _http.QueueSse(HttpStatusCode.OK, Sse(ToolCall(0, "c3", "outlook_read_message", "{\"message_id\":\"R3\"}")));
+            _http.QueueSse(HttpStatusCode.OK, Sse(Text("done")));
+
+            await Ask();
+
+            Assert.Contains("R1-BODY", _http.RequestBodies[3]);
+            Assert.DoesNotContain(HistoryCompactor.Marker, _http.RequestBodies[3]);
         }
 
         // -- the request ------------------------------------------------------
