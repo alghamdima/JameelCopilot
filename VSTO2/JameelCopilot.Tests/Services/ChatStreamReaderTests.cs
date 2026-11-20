@@ -33,6 +33,22 @@ namespace JameelCopilot.Tests.Services
             Assert.Equal("hi", reader.Text);
         }
 
+        // A count is for the log: what a proxy writes as 1200.0 or "1200" is read, and nothing it sends fails the answer.
+        [Theory]
+        [InlineData("1200.0", 1200)]
+        [InlineData("\"1200\"", 1200)]
+        [InlineData("99999999999", null)]
+        [InlineData("-3", null)]
+        [InlineData("null", null)]
+        public void Usage_ReadsWhatAGatewaySends_AndNeverFails(string value, int? expected)
+        {
+            var reader = NewReader();
+
+            reader.Feed("data: {\"choices\":[],\"usage\":{\"prompt_tokens\":" + value + "}}");
+
+            Assert.Equal(expected, reader.PromptTokens);
+        }
+
         [Fact]
         public void Usage_IsNull_WhenTheGatewaySendsNone()
         {

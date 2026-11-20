@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using Newtonsoft.Json;
@@ -101,8 +102,13 @@ namespace JameelCopilot.Services
             }
         }
 
-        private static int? Count(JToken token) =>
-            token != null && token.Type == JTokenType.Integer ? (int?)(int)token : null;
+        // A count for the log only: a gateway's 1200.0, "1200" or an absurd number never fails the answer.
+        private static int? Count(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null) return null;
+            return double.TryParse(token.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
+                && n >= 0 && n <= int.MaxValue ? (int?)(int)n : null;
+        }
 
         private void Take(JObject delta)
         {

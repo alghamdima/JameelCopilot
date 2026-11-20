@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -266,19 +267,20 @@ namespace JameelCopilot.Services
             }
             finally
             {
-                // What the request cost, in numbers only.
-                TraceLog.Write("Request: " + Number(json.Length) + " chars, tokens in " + Number(reader.PromptTokens)
-                    + ", out " + Number(reader.CompletionTokens), "CustomApi");
                 if (turn != null)
                 {
                     turn.RequestChars += json.Length;
                     turn.PromptTokens = Sum(turn.PromptTokens, reader.PromptTokens);
                     turn.CompletionTokens = Sum(turn.CompletionTokens, reader.CompletionTokens);
                 }
+                // What the request cost, in numbers only; the connection test has no round.
+                TraceLog.Write("Request round " + Number(turn?.RoundsUsed) + ": " + Number(json.Length) + " chars (turn "
+                    + Number(turn?.RequestChars) + "), tokens in " + Number(reader.PromptTokens)
+                    + ", out " + Number(reader.CompletionTokens), "CustomApi");
             }
         }
 
-        private static string Number(int? n) => n?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-";
+        private static string Number(int? n) => n?.ToString(CultureInfo.InvariantCulture) ?? "-";
 
         private static int? Sum(int? total, int? more) => total.HasValue || more.HasValue ? (total ?? 0) + (more ?? 0) : (int?)null;
 

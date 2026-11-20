@@ -119,6 +119,8 @@ multi-turn scenarios, with no score lower than the Phase 1 baseline.
 ## Not yet specified
 - Phase 1: does the gateway send `usage` in a streamed answer without
   `stream_options`? Observed in the first eval run; the log works without it.
+  The add-in does not send `stream_options` until then: a gateway that
+  rejects an unknown parameter would fail every chat (review of 1.1).
 - Phase 2: the character budget for 2.3; set from the Phase 1 report.
 - A general sub-agent (`jc_delegate`, a task in its own context): fog until
   the evals show where turns fail.

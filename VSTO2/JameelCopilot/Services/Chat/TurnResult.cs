@@ -17,10 +17,13 @@ namespace JameelCopilot.Services.Chat
         public IReadOnlyList<JObject> AppendedItems { get; set; } = new List<JObject>();
         public string ErrorMessage { get; set; }
 
-        /// <summary>Characters sent over the turn's requests (history and tool schemas, every round): its size.</summary>
+        /// <summary>
+        /// The turn's size: each round's request in characters (history and tool schemas), summed.
+        /// A retry after a transient error resends a request without counting it again.
+        /// </summary>
         public int RequestChars { get; set; }
 
-        /// <summary>Tokens the service counted, summed over the turn; null when it reported none.</summary>
+        /// <summary>Tokens the service counted, summed over the rounds that reported them; null when none did.</summary>
         public int? PromptTokens { get; set; }
 
         public int? CompletionTokens { get; set; }
