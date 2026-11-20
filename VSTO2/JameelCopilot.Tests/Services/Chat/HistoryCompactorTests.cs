@@ -23,7 +23,7 @@ namespace JameelCopilot.Tests.Services.Chat
         {
             var record = JObject.Parse(HistoryCompactor.Record(Search(25)));
 
-            Assert.Equal(HistoryCompactor.Note, (string)record["note"]);
+            Assert.Equal(HistoryCompactor.Note, (string)record[HistoryCompactor.Marker]);
             Assert.Equal(25, (int)record["total_matches"]);
             Assert.Equal(10, ((JArray)record["messages"]).Count);
             Assert.Equal(15, (int)record["messages_left_out"]);
@@ -76,6 +76,47 @@ namespace JameelCopilot.Tests.Services.Chat
         public void ASmallResult_StaysWhole(string output)
         {
             Assert.Equal(output, HistoryCompactor.Record(output));
+        }
+
+        // The meeting tools' results carry a "note" of their own: the record keeps it and adds its marker.
+        [Fact]
+        public void AResultWithItsOwnNote_GetsARecord()
+        {
+            var people = new JObject(
+                new JProperty("people", new JArray(Enumerable.Range(1, 3).Select(i => new JObject(
+                    new JProperty("name", "Person " + i), new JProperty("email", "person" + i + "@example.com"),
+                    new JProperty("title", "Senior project manager, Atlas programme, technology division " + new string('t', 120)))))),
+                new JProperty("note", "found:false means the address book has nobody, or more than one person, under that name."))
+                .ToString(Newtonsoft.Json.Formatting.None);
+
+            var record = JObject.Parse(HistoryCompactor.Record(people));
+
+            Assert.Equal(HistoryCompactor.Note, (string)record[HistoryCompactor.Marker]);
+            Assert.StartsWith("found:false", (string)record["note"]);
+        }
+
+        // Who was copied stays whole: only a list of results is cut, not a list of names.
+        [Fact]
+        public void ALongRecipientList_StaysWhole()
+        {
+            var read = new JObject(
+                new JProperty("id", "m6"), new JProperty("cc", new JArray(Enumerable.Range(1, 15).Select(i => "Person " + i + " <p" + i + "@example.com>"))),
+                new JProperty("body_plaintext", new string('b', 1000))).ToString(Newtonsoft.Json.Formatting.None);
+
+            var record = JObject.Parse(HistoryCompactor.Record(read));
+
+            Assert.Equal(15, ((JArray)record["cc"]).Count);
+            Assert.Null(record["cc_left_out"]);
+        }
+
+        // Text an email carries cannot pass for a record: a record is known by its own field.
+        [Fact]
+        public void AnEmailQuotingTheNote_IsStillShortened()
+        {
+            var read = new JObject(new JProperty("id", "m6"), new JProperty("body_plaintext", HistoryCompactor.Note + " " + new string('b', 1000)))
+                .ToString(Newtonsoft.Json.Formatting.None);
+
+            Assert.DoesNotContain("bbbb", HistoryCompactor.Record(read));
         }
 
         [Fact]

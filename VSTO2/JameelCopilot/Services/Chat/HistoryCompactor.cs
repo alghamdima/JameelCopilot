@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using JameelCopilot.Diagnostics;
 using JameelCopilot.Services.Tools;
 
 namespace JameelCopilot.Services.Chat
@@ -9,14 +11,16 @@ namespace JameelCopilot.Services.Chat
     /// <summary>
     /// What a turn keeps of the earlier turns' tool results: a record, not the
     /// emails. Every field stays (ids, subjects, senders, recipients, dates,
-    /// counts) except the long texts, and a list keeps its first items. "Open
-    /// the second one" or "who was copied" still resolve; to answer from an
-    /// email's content again, the model reads it again. The current turn keeps
-    /// its results whole.
+    /// counts) except the long texts, and a list of results keeps its first
+    /// items. "Open the second one" or "who was copied" still resolve; for
+    /// what was left out, the model calls the tool again. The current turn
+    /// keeps its results whole.
     /// </summary>
     internal static class HistoryCompactor
     {
-        internal const string Note = "Shortened result of an earlier turn: email texts removed. Read an email again to answer from its content.";
+        // Its own name: a tool's result may carry a "note" of its own (outlook_resolve_people does).
+        internal const string Marker = "jc_record";
+        internal const string Note = "Shortened result of an earlier turn: long texts, and the items of a list past the first 10, are left out. Call the tool again for what is missing.";
 
         // A count, an error or a short answer stays as it was.
         private const int KeepWholeUpTo = 500;
@@ -31,7 +35,17 @@ namespace JameelCopilot.Services.Chat
                 var item = history[i];
                 if ((string)item["type"] != "function_call_output") continue;
                 var output = (string)item["output"];
-                var record = Record(output);
+                string record;
+                try
+                {
+                    record = Record(output);
+                }
+                catch (Exception ex)
+                {
+                    // A record is a saving, never a reason for a turn to fail: the result goes as it was.
+                    TraceLog.Write("History record skipped: " + TraceLog.Code(ex), "CustomApi");
+                    continue;
+                }
                 if (record == output) continue;
                 var copy = (JObject)item.DeepClone();
                 copy["output"] = record;
@@ -41,7 +55,7 @@ namespace JameelCopilot.Services.Chat
 
         internal static string Record(string output)
         {
-            if (output == null || output.Length <= KeepWholeUpTo || output.Contains(Note)) return output;
+            if (output == null || output.Length <= KeepWholeUpTo) return output;
             JObject result;
             try
             {
@@ -49,10 +63,12 @@ namespace JameelCopilot.Services.Chat
             }
             catch (JsonException)
             {
-                return output.Substring(0, KeepWholeUpTo) + " [" + Note + "]";
+                var end = char.IsHighSurrogate(output[KeepWholeUpTo - 1]) ? KeepWholeUpTo - 1 : KeepWholeUpTo;
+                return output.Substring(0, end) + " [" + Note + "]";
             }
+            if (result[Marker] != null) return output;   // a record already
             Shorten(result);
-            result.AddFirst(new JProperty("note", Note));
+            result.AddFirst(new JProperty(Marker, Note));
             return result.ToString(Formatting.None);
         }
 
@@ -63,11 +79,12 @@ namespace JameelCopilot.Services.Chat
                 foreach (var property in obj.Properties().ToList())
                 {
                     if (TextFields.Contains(property.Name)) property.Remove();
-                    else if (property.Value is JArray list && list.Count > ListItems)
+                    else if (property.Value is JArray list && list.Count > ListItems && list.Any(x => x is JObject))
                     {
+                        // A list of results (messages, events, folders); a list of names (to, cc, attendees) stays whole.
                         var left = list.Count - ListItems;
                         while (list.Count > ListItems) list.RemoveAt(ListItems);
-                        property.AddAfterSelf(new JProperty(property.Name + "_left_out", left));
+                        if (obj[property.Name + "_left_out"] == null) property.AddAfterSelf(new JProperty(property.Name + "_left_out", left));
                         Shorten(list);
                     }
                     else Shorten(property.Value);
