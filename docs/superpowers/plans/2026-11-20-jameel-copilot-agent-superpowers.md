@@ -120,6 +120,12 @@ multi-turn scenarios, with no score lower than the Phase 1 baseline.
   the evals show it can go (decided by the report, not by guess).
 - Blocked by: 2.2.
 
+- Result (2026-11-20): past 48,000 characters of history in one turn,
+  results older than its last two rounds go as records
+  (`HistoryCompactor.TurnBudgetChars`, a fixed number until the model's
+  window is known). The round-6 notice stays: the evals never reach six
+  rounds, so they cannot show it can go.
+
 ### Phase 3: a period's summary (Size: M)
 
 #### Step 3.1: `outlook_summarize_period` (M)
@@ -186,7 +192,7 @@ multi-turn scenarios, with no score lower than the Phase 1 baseline.
 | Phase | Status |
 | --- | --- |
 | 1 Measure | built: request size and usage in the log and on TurnResult; evals (9 scenarios, deterministic graders) in Tests/Evals; 1418 green. Baseline: the owner's first `JC_EVAL=1` run |
-| 2 Context | pending |
+| 2 Context | done: tool definitions -30 %, mail cleaned and cut at 8,000, earlier turns as records, long turns within a budget; evals 39/39 at every step |
 | 3 Period summary | pending |
 | 4 Visible plan | pending |
 | 5 Docs and MSI | pending |

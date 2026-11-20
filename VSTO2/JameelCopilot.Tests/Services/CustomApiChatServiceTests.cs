@@ -132,6 +132,27 @@ namespace JameelCopilot.Tests.Services
             Assert.Contains("THIS-TURN-BODY", _http.RequestBodies[1]);
         }
 
+        // A long turn past the budget sends its oldest results as records; its last two rounds go whole.
+        [Fact]
+        public async Task ALongTurn_PastTheBudget_KeepsItsLastTwoRoundsWhole()
+        {
+            string Read(string tag) => new JObject(new JProperty("id", tag), new JProperty("body_plaintext", tag + "-BODY " + new string('x', 20000))).ToString(Formatting.None);
+            foreach (var tag in new[] { "R1", "R2", "R3" }) _tools.Queue("outlook_read_message", Read(tag));
+            _http.QueueSse(HttpStatusCode.OK, Sse(ToolCall(0, "c1", "outlook_read_message", "{\"message_id\":\"R1\"}")));
+            _http.QueueSse(HttpStatusCode.OK, Sse(ToolCall(0, "c2", "outlook_read_message", "{\"message_id\":\"R2\"}")));
+            _http.QueueSse(HttpStatusCode.OK, Sse(ToolCall(0, "c3", "outlook_read_message", "{\"message_id\":\"R3\"}")));
+            _http.QueueSse(HttpStatusCode.OK, Sse(Text("done")));
+
+            await Ask();
+
+            Assert.Equal(4, _http.RequestBodies.Count);
+            Assert.Contains("R1-BODY", _http.RequestBodies[2]);   // two rounds done: nothing shortened yet
+            Assert.DoesNotContain("R1-BODY", _http.RequestBodies[3]);
+            Assert.Contains("\\\"id\\\":\\\"R1\\\"", _http.RequestBodies[3]);   // the record keeps the id
+            Assert.Contains("R2-BODY", _http.RequestBodies[3]);
+            Assert.Contains("R3-BODY", _http.RequestBodies[3]);
+        }
+
         // -- the request ------------------------------------------------------
 
         [Fact]

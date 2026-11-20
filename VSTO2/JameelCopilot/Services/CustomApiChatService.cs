@@ -95,9 +95,15 @@ namespace JameelCopilot.Services
                 return Failed(result, sink, ApiErrors.NotConfigured);
             }
 
+            var roundStarts = new List<int>();   // where each of this turn's tool rounds begins in the history
             for (var round = 1; round <= MaxToolRounds; round++)
             {
                 result.RoundsUsed = round;
+                // A long turn past the budget: results older than its last two rounds go as records.
+                if (roundStarts.Count > 2 && HistoryCompactor.Size(context.History) > HistoryCompactor.TurnBudgetChars)
+                {
+                    HistoryCompactor.CompactBefore(context.History, roundStarts[roundStarts.Count - 2]);
+                }
                 // The last round answers from what was found: tools stay defined, since the history holds
                 // their calls, but none may be called.
                 var lastRound = context.UseTools && round == MaxToolRounds;
@@ -203,6 +209,7 @@ namespace JameelCopilot.Services
                 }
 
                 // The round as the wire format reads it: its calls, then their results.
+                roundStarts.Add(context.History.Count);
                 context.History.AddRange(calls);
                 context.History.AddRange(outputs);
                 appended.AddRange(calls);

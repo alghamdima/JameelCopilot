@@ -22,15 +22,25 @@ namespace JameelCopilot.Services.Chat
         internal const string Marker = "jc_record";
         internal const string Note = "Shortened result of an earlier turn: long texts, and the items of a list past the first 10, are left out. Call the tool again for what is missing.";
 
+        /// <summary>
+        /// Past this many characters of history inside one turn, results older than its last two rounds go as
+        /// records. shortcut: a fixed number until the model's context window is known (agent design 9.1); then
+        /// a share of that window.
+        /// </summary>
+        internal const int TurnBudgetChars = 48000;
+
         // A count, an error or a short answer stays as it was.
         private const int KeepWholeUpTo = 500;
         private const int ListItems = 10;
         private static readonly HashSet<string> TextFields = new HashSet<string> { "body_plaintext", "snippet", "content_plaintext", "quoted_plaintext" };
 
         /// <summary>Replaces each tool result in the history (all of earlier turns) with its record; a copy, never the stored item.</summary>
-        public static void CompactEarlierTurns(IList<JObject> history)
+        public static void CompactEarlierTurns(IList<JObject> history) => CompactBefore(history, history.Count);
+
+        /// <summary>Replaces each tool result before <paramref name="end"/> with its record, as a copy.</summary>
+        public static void CompactBefore(IList<JObject> history, int end)
         {
-            for (var i = 0; i < history.Count; i++)
+            for (var i = 0; i < end && i < history.Count; i++)
             {
                 var item = history[i];
                 if ((string)item["type"] != "function_call_output") continue;
@@ -52,6 +62,12 @@ namespace JameelCopilot.Services.Chat
                 history[i] = copy;
             }
         }
+
+        /// <summary>The history's text in characters: messages, call arguments and results.</summary>
+        public static int Size(IEnumerable<JObject> history) =>
+            history.Sum(item => Length(item["content"]) + Length(item["arguments"]) + Length(item["output"]));
+
+        private static int Length(JToken token) => token != null && token.Type == JTokenType.String ? ((string)token).Length : 0;
 
         internal static string Record(string output)
         {

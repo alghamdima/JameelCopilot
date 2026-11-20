@@ -127,6 +127,20 @@ namespace JameelCopilot.Tests.Services.Chat
             Assert.Equal(once, HistoryCompactor.Record(once));
         }
 
+        [Fact]
+        public void CompactBefore_LeavesTheResultsAfterTheIndexWhole()
+        {
+            JObject Output(string id) => new JObject(new JProperty("type", "function_call_output"), new JProperty("call_id", id), new JProperty("output", Search(25)));
+            var history = new List<JObject> { Output("c1"), Output("c2"), Output("c3") };
+
+            HistoryCompactor.CompactBefore(history, 1);
+
+            Assert.Contains(HistoryCompactor.Marker, (string)history[0]["output"]);
+            Assert.DoesNotContain(HistoryCompactor.Marker, (string)history[1]["output"]);
+            Assert.DoesNotContain(HistoryCompactor.Marker, (string)history[2]["output"]);
+            Assert.Equal(3 * Search(25).Length - Search(25).Length + ((string)history[0]["output"]).Length, HistoryCompactor.Size(history));
+        }
+
         // The pane's stored item is not changed: the history list gets a copy.
         [Fact]
         public void TheHistory_GetsCopies_AndKeepsCallsAndMessages()
