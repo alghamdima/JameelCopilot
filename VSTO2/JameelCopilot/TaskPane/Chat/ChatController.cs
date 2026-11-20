@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -42,10 +41,9 @@ namespace JameelCopilot.TaskPane.Chat
         private readonly Outlook.Inspector _inspector;
 
         private WebView2 _webView;
-        private CancellationTokenSource _activeCts;
+        private readonly PaneTurn _turn;
         private bool _isReady;
         private bool _isDisposed;
-        private bool _turnInFlight;
         private int _nextMessageId;
         private Label _fallbackLabel;
 
@@ -72,12 +70,13 @@ namespace JameelCopilot.TaskPane.Chat
             {
                 _exportBridge = new ExportBridge(_surface, CreateExportPathPolicy(), RunScript);
             }
+            _turn = new PaneTurn(RunScript);
             _prefs = new PrefsBridge(prefs, RunScript);
-            _chats = new ChatsBridge(chats, memory, _store, RunScript, scope, title, () => _turnInFlight, null,
+            _chats = new ChatsBridge(chats, memory, _store, RunScript, scope, title, () => _turn.InFlight, null,
                 prompts, () => { if (_isReady && !_isDisposed) PushContextStripFromSurface(); });
             _rules = new RulesBridge(surface, RunScript);
             _windows = new WindowsBridge(surface, RunScript);
-            _style = new StyleBridge(surface, _chat, _toolHost, () => _prefs.Temperature, () => _isDisposed || !_isReady || _turnInFlight, RunScript);
+            _style = new StyleBridge(surface, _chat, _toolHost, () => _prefs.Temperature, () => _isDisposed || !_isReady || _turn.InFlight, RunScript);
             _inspector = inspector;
         }
 
@@ -164,7 +163,7 @@ namespace JameelCopilot.TaskPane.Chat
             try
             {
                 if (_exportBridge != null && await _exportBridge.HandleAsync(
-                    type, payload, _activeCts?.Token ?? CancellationToken.None).ConfigureAwait(false))
+                    type, payload, _turn.Token).ConfigureAwait(false))
                 {
                     return;
                 }
@@ -189,7 +188,7 @@ namespace JameelCopilot.TaskPane.Chat
                         _ = StartTurnAsync((string)payload?["text"] ?? "");
                         break;
                     case "stop":
-                        try { _activeCts?.Cancel(); } catch { }
+                        _turn.Stop();
                         break;
                     case "chip_action":
                         if ((string)payload?["id"] == ComposeChips.ReviewChipId) _ = RunReviewAsync();
@@ -266,17 +265,15 @@ namespace JameelCopilot.TaskPane.Chat
 
         private async Task StartTurnAsync(string userText)
         {
-            TraceLog.Write(">> StartTurnAsync inFlight=" + _turnInFlight + " ready=" + _isReady, "ChatController");
-            if (_turnInFlight || string.IsNullOrWhiteSpace(userText) || !_isReady)
+            TraceLog.Write(">> StartTurnAsync inFlight=" + _turn.InFlight + " ready=" + _isReady, "ChatController");
+            if (string.IsNullOrWhiteSpace(userText) || !_isReady || !_turn.TryBegin())
             {
                 TraceLog.Write("StartTurnAsync aborted (gate)", "ChatController");
                 return;
             }
-            _turnInFlight = true;
-            _activeCts = new CancellationTokenSource();
 
             await RunScript("jameelcopilot.appendUserMessage(" + JsString(userText) + ");");
-            await RunScript("jameelcopilot.setComposerEnabled(false, true);");
+            await _turn.ComposerOffAsync();
             var assistantId = "asst_" + (++_nextMessageId);
             await RunScript("jameelcopilot.appendAssistantMessage(" + JsString(assistantId) + ", '');");
 
@@ -287,7 +284,7 @@ namespace JameelCopilot.TaskPane.Chat
                 // with a snapshot of the existing store, let the turn evolve it,
                 // and then sync the diff back into the store at the end.
                 var initialSnapshot = _store.Snapshot();
-                var composeContext = await Task.Run(() => BuildComposeContext(), _activeCts.Token);
+                var composeContext = await Task.Run(() => BuildComposeContext(), _turn.Token);
                 var memoryBlock = _chats.Memory;
                 var ctx = new ConversationContext
                 {
@@ -300,7 +297,7 @@ namespace JameelCopilot.TaskPane.Chat
                 };
 
                 var sink = new WebViewSink(this, assistantId);
-                var result = await _chat.RunTurnAsync(ctx, userText, _toolHost, sink, _activeCts.Token);
+                var result = await _chat.RunTurnAsync(ctx, userText, _toolHost, sink, _turn.Token);
 
                 // Sync newly-appended items (user msg + assistant + tool round-
                 // trips) back into the store so the next turn starts from the
@@ -334,10 +331,7 @@ namespace JameelCopilot.TaskPane.Chat
             }
             finally
             {
-                _turnInFlight = false;
-                _activeCts?.Dispose();
-                _activeCts = null;
-                await RunScript("jameelcopilot.setComposerEnabled(true, false);");
+                await _turn.EndAsync();
                 TraceLog.Write("<< StartTurnAsync", "ChatController");
             }
         }
@@ -394,7 +388,7 @@ namespace JameelCopilot.TaskPane.Chat
             if (_isDisposed) return;
             _isDisposed = true;
             _style.Cancel();
-            try { _activeCts?.Cancel(); } catch { }
+            _turn.Stop();
             try { _webView?.Dispose(); } catch { }
         }
 

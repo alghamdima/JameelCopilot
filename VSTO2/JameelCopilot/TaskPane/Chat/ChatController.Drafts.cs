@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading;
 using System.Threading.Tasks;
 using JameelCopilot.Diagnostics;
 using JameelCopilot.Services;
@@ -50,7 +49,7 @@ namespace JameelCopilot.TaskPane.Chat
         /// </summary>
         private async Task RunDraftAsync(CustomApiChatService.ActionType action, string instructions, ComposeSelection selection = null)
         {
-            if (_turnInFlight || !_isReady) return;
+            if (_turn.InFlight || !_isReady) return;
 
             // What the user typed, apart from their signature and the message being replied to.
             var compose = await Task.Run(() => _surface?.GetCurrentComposeState(includeFullBody: true));
@@ -71,12 +70,11 @@ namespace JameelCopilot.TaskPane.Chat
                 return;
             }
 
-            _turnInFlight = true;
-            _activeCts = new CancellationTokenSource();
+            if (!_turn.TryBegin()) return;   // a second click while Outlook was read
             var writesReply = ComposePrompt.WritesReply(action, compose);
             var hasOwnText = !string.IsNullOrWhiteSpace(compose?.BodyPlaintext);
             var id = "draft_" + (++_nextMessageId);
-            await RunScript("jameelcopilot.setComposerEnabled(false, true);");
+            await _turn.ComposerOffAsync();
             var title = ComposeChips.DraftTitle(action, writesReply) + (selection != null ? " (selected text)" : "");
             await RunScript("jameelcopilot.beginDraft(" + JsString(id) + ", " + JsString(title) + ");");
 
@@ -89,7 +87,7 @@ namespace JameelCopilot.TaskPane.Chat
                 ctx.Memory = _chats.Memory;
                 var userMessage = ComposePrompt.UserMessage(action, compose, instructions ?? "");
 
-                var result = await _chat.RunTurnAsync(ctx, userMessage, _toolHost, new WebViewSink(this, id), _activeCts.Token);
+                var result = await _chat.RunTurnAsync(ctx, userMessage, _toolHost, new WebViewSink(this, id), _turn.Token);
                 var text = (result.FinalAssistantText ?? "").Trim();
 
                 if (result.StopReason != StopReason.Completed || text.Length == 0)
@@ -123,10 +121,7 @@ namespace JameelCopilot.TaskPane.Chat
             }
             finally
             {
-                _turnInFlight = false;
-                _activeCts?.Dispose();
-                _activeCts = null;
-                await RunScript("jameelcopilot.setComposerEnabled(true, false);");
+                await _turn.EndAsync();
             }
         }
 

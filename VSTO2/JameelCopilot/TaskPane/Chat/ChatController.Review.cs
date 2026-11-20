@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using JameelCopilot.Diagnostics;
@@ -23,7 +22,7 @@ namespace JameelCopilot.TaskPane.Chat
         /// <summary>Reviews the user's draft and shows the points as a card the user picks from.</summary>
         private async Task RunReviewAsync()
         {
-            if (_turnInFlight || !_isReady) return;
+            if (_turn.InFlight || !_isReady) return;
             var compose = await Task.Run(() => _surface?.GetCurrentComposeState(includeFullBody: true));
             if (string.IsNullOrWhiteSpace(compose?.BodyPlaintext))
             {
@@ -31,17 +30,16 @@ namespace JameelCopilot.TaskPane.Chat
                 return;
             }
 
-            _turnInFlight = true;
-            _activeCts = new CancellationTokenSource();
+            if (!_turn.TryBegin()) return;   // a second click while Outlook was read
             var id = "review_" + (++_nextMessageId);
-            await RunScript("jameelcopilot.setComposerEnabled(false, true);");
+            await _turn.ComposerOffAsync();
             await RunScript("jameelcopilot.appendAssistantMessage(" + JsString(id) + ", " + JsString("Reviewing your draft...") + ");");
             try
             {
                 var language = StructuredAnswers.ReplyLanguage(_store.Snapshot(), "the language the draft is written in");
                 var ctx = StructuredAnswers.NewContext(DraftCoaching.Instructions(language),
                     ComposePrompt.Context(compose, includeDraft: true), _chats.Memory);
-                var result = await _chat.RunTurnAsync(ctx, "Review my draft.", _toolHost, new ChatEventSink(), _activeCts.Token);
+                var result = await _chat.RunTurnAsync(ctx, "Review my draft.", _toolHost, new ChatEventSink(), _turn.Token);
                 var answer = StructuredAnswers.ParseObject(result.FinalAssistantText);
                 if (result.StopReason != StopReason.Completed || answer == null)
                 {
@@ -75,10 +73,7 @@ namespace JameelCopilot.TaskPane.Chat
             }
             finally
             {
-                _turnInFlight = false;
-                _activeCts?.Dispose();
-                _activeCts = null;
-                await RunScript("jameelcopilot.setComposerEnabled(true, false);");
+                await _turn.EndAsync();
             }
         }
 

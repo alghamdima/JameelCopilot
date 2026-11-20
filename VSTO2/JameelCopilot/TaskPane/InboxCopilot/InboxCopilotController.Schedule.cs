@@ -14,7 +14,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
     {
         private async Task ShowScheduleSetupCardAsync()
         {
-            if (_isDisposed || !_isReady || _surface == null || _turnInFlight) return;
+            if (_isDisposed || !_isReady || _surface == null || _turn.InFlight) return;
             try
             {
                 string ownerName = "", ownerEmail = "";
@@ -85,7 +85,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
 
         private async Task RunScheduleSearchFromCardAsync(JObject payload)
         {
-            if (_isDisposed || !_isReady || _surface == null || _turnInFlight || payload == null) return;
+            if (_isDisposed || !_isReady || _surface == null || _turn.InFlight || payload == null) return;
             var subject = StructuredAnswers.OneLine((string)payload["subject"] ?? "Meeting");
             var req = (payload["required"] as JArray ?? new JArray()).Where(t => t.Type == JTokenType.String).Select(t => ((string)t).Trim()).Where(s => s.Length > 0).ToList();
             var opt = (payload["optional"] as JArray ?? new JArray()).Where(t => t.Type == JTokenType.String).Select(t => ((string)t).Trim()).Where(s => s.Length > 0).ToList();

@@ -41,10 +41,9 @@ namespace JameelCopilot.TaskPane.InboxCopilot
         private readonly StyleBridge _style;
 
         private WebView2 _webView;
-        private CancellationTokenSource _activeCts;
+        private readonly PaneTurn _turn;
         private bool _isReady;
         private bool _isDisposed;
-        private bool _turnInFlight;
         private int _nextMessageId;
         private Label _fallbackLabel;
 
@@ -70,12 +69,13 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             {
                 _exportBridge = new ExportBridge(_surface, CreateExportPathPolicy(), RunScript);
             }
+            _turn = new PaneTurn(RunScript);
             _prefs = new PrefsBridge(prefs, RunScript);
-            _chats = new ChatsBridge(chats, memory, _store, RunScript, ChatArchive.MailboxScope, null, () => _turnInFlight, null,
+            _chats = new ChatsBridge(chats, memory, _store, RunScript, ChatArchive.MailboxScope, null, () => _turn.InFlight, null,
                 prompts, () => { if (_isReady && !_isDisposed) PushContextStripAndChips(); });
             _rules = new RulesBridge(surface, RunScript);
             _windows = new WindowsBridge(surface, RunScript);
-            _style = new StyleBridge(surface, _chat, _toolHost, () => _prefs.Temperature, () => _isDisposed || !_isReady || _turnInFlight, RunScript);
+            _style = new StyleBridge(surface, _chat, _toolHost, () => _prefs.Temperature, () => _isDisposed || !_isReady || _turn.InFlight, RunScript);
         }
 
         public async Task InitializeAsync()
@@ -149,7 +149,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 _selectionDebounce.Tick += (s, e) =>
                 {
                     _selectionDebounce.Stop();
-                    if (!_isDisposed && _isReady && !_turnInFlight) PushContextStripAndChips();
+                    if (!_isDisposed && _isReady && !_turn.InFlight) PushContextStripAndChips();
                 };
             }
             _selectionDebounce.Stop();
@@ -181,7 +181,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             try
             {
                 if (_exportBridge != null && await _exportBridge.HandleAsync(
-                    type, payload, _activeCts?.Token ?? CancellationToken.None).ConfigureAwait(false))
+                    type, payload, _turn.Token).ConfigureAwait(false))
                 {
                     return;
                 }
@@ -206,7 +206,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                         _ = StartTurnAsync((string)payload?["text"] ?? "");
                         break;
                     case "stop":
-                        try { _activeCts?.Cancel(); } catch { }
+                        _turn.Stop();
                         break;
                     case "chip_action":
                         RunChip((string)payload?["id"]);
@@ -360,28 +360,26 @@ namespace JameelCopilot.TaskPane.InboxCopilot
         // chipId: a chip the pane runs as a turn (QuickActionChip.TryGetPromptChip); null for what the user typed.
         private async Task StartTurnAsync(string userText, string displayOverride = null, string chipId = null)
         {
-            TraceLog.Write(">> StartTurnAsync inFlight=" + _turnInFlight + " ready=" + _isReady, "InboxCopilot");
-            if (_turnInFlight || string.IsNullOrWhiteSpace(userText) || !_isReady)
+            TraceLog.Write(">> StartTurnAsync inFlight=" + _turn.InFlight + " ready=" + _isReady, "InboxCopilot");
+            if (string.IsNullOrWhiteSpace(userText) || !_isReady || !_turn.TryBegin())
             {
                 TraceLog.Write("StartTurnAsync aborted (gate)", "InboxCopilot");
                 return;
             }
-            _turnInFlight = true;
-            _activeCts = new CancellationTokenSource();
 
             var isTranslateChip = chipId == QuickActionChip.TranslateChipId;
             var isSummarizeChip = chipId == QuickActionChip.SummarizeChipId;
             var isAttachmentChip = chipId == QuickActionChip.AttachmentChipId;
             var shownUserText = !string.IsNullOrEmpty(displayOverride) ? displayOverride : userText;
             await RunScript("jameelcopilot.appendUserMessage(" + JsString(shownUserText) + ");");
-            await RunScript("jameelcopilot.setComposerEnabled(false, true);");
+            await _turn.ComposerOffAsync();
             var assistantId = "asst_" + (++_nextMessageId);
             await RunScript("jameelcopilot.appendAssistantMessage(" + JsString(assistantId) + ", '');");
 
             try
             {
                 var initialSnapshot = _store.Snapshot();
-                var ct = _activeCts.Token;
+                var ct = _turn.Token;
                 MessageDetail fastMsg = (isTranslateChip || isSummarizeChip || isAttachmentChip)
                     ? await Task.Run(() => _surface?.GetCurrentSelection(includeFullBodies: true, maxItems: 1)?.Messages?.FirstOrDefault(), ct)
                     : null;
@@ -406,10 +404,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             }
             finally
             {
-                _turnInFlight = false;
-                _activeCts?.Dispose();
-                _activeCts = null;
-                await RunScript("jameelcopilot.setComposerEnabled(true, false);");
+                await _turn.EndAsync();
                 TraceLog.Write("<< StartTurnAsync", "InboxCopilot");
             }
         }
@@ -619,7 +614,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             _isDisposed = true;
             _style.Cancel();
             try { _selectionDebounce?.Stop(); _selectionDebounce?.Dispose(); } catch { }
-            try { _activeCts?.Cancel(); } catch { }
+            _turn.Stop();
             try
             {
                 if (_explorer != null)

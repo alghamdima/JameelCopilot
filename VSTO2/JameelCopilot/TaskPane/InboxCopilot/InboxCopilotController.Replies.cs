@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using JameelCopilot.Diagnostics;
 using JameelCopilot.Services;
@@ -20,7 +19,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
         // "Reply" on a ranked row: the same reply card as Draft a reply, for that email.
         private async Task ReplyToListedAsync(string messageId, bool followUp)
         {
-            if (_turnInFlight || string.IsNullOrEmpty(messageId)) return;
+            if (_turn.InFlight || string.IsNullOrEmpty(messageId)) return;
             MessageDetail message = null;
             try
             {
@@ -57,7 +56,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
         /// </summary>
         private async Task RunReplyDraftAsync(MessageDetail message, bool followUp = false, string replyIntent = null)
         {
-            if (_turnInFlight || !_isReady || _surface == null) return;
+            if (_turn.InFlight || !_isReady || _surface == null) return;
             if (message == null)
             {
                 message = await Task.Run(() => _surface.GetCurrentSelection(includeFullBodies: true, maxItems: 1)?.Messages?.FirstOrDefault());
@@ -68,15 +67,14 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 return;
             }
 
-            _turnInFlight = true;
-            _activeCts = new CancellationTokenSource();
+            if (!_turn.TryBegin()) return;   // a second click while Outlook was read
             var id = "draft_" + (++_nextMessageId);
             var draftTitle = followUp ? "Follow-up draft"
                 : replyIntent == "approve" ? "Approval reply draft"
                 : replyIntent == "clarify" ? "Clarification reply draft"
                 : replyIntent == "decline" ? "Polite decline draft"
                 : "Reply draft";
-            await RunScript("jameelcopilot.setComposerEnabled(false, true);");
+            await _turn.ComposerOffAsync();
             await RunScript("jameelcopilot.beginDraft(" + JsString(id) + ", " + JsString(draftTitle) + ");");
 
             try
@@ -84,7 +82,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 // The same one-shot writing as in a reply window with nothing typed: no tools.
                 const CustomApiChatService.ActionType action = CustomApiChatService.ActionType.Revise;
                 string ownerName = "", ownerEmail = "";
-                await Task.Run(() => _surface.GetOwner(out ownerName, out ownerEmail), _activeCts.Token);
+                await Task.Run(() => _surface.GetOwner(out ownerName, out ownerEmail), _turn.Token);
                 var compose = followUp ? ComposePrompt.FollowUpTo(message, ownerName, ownerEmail) : ComposePrompt.ReplyTo(message, ownerName, ownerEmail);
                 var ctx = CustomApiChatService.NewActionContext(action);
                 ctx.SystemInstructions = followUp ? ComposePrompt.FollowUpInstructions : ComposePrompt.Instructions(action, compose, replyIntent);
@@ -93,7 +91,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 ctx.Memory = _chats.Memory;
                 var userMessage = followUp ? ComposePrompt.FollowUpRequest : ComposePrompt.UserMessage(action, compose, "");
 
-                var result = await _chat.RunTurnAsync(ctx, userMessage, _toolHost, new WebViewSink(this, id), _activeCts.Token);
+                var result = await _chat.RunTurnAsync(ctx, userMessage, _toolHost, new WebViewSink(this, id), _turn.Token);
                 var text = (result.FinalAssistantText ?? "").Trim();
                 if (result.StopReason != StopReason.Completed || text.Length == 0)
                 {
@@ -118,10 +116,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             }
             finally
             {
-                _turnInFlight = false;
-                _activeCts?.Dispose();
-                _activeCts = null;
-                await RunScript("jameelcopilot.setComposerEnabled(true, false);");
+                await _turn.EndAsync();
             }
         }
 

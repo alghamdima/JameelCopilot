@@ -66,16 +66,14 @@ namespace JameelCopilot.TaskPane.InboxCopilot
         /// </summary>
         private async Task RunCardAsync(string kind, string asked, string working, string failed, Func<string, CancellationToken, Task> fill)
         {
-            if (_turnInFlight || !_isReady || _surface == null) return;
-            _turnInFlight = true;
-            _activeCts = new CancellationTokenSource();
+            if (!_isReady || _surface == null || !_turn.TryBegin()) return;
             var id = kind + "_" + (++_nextMessageId);
-            await RunScript("jameelcopilot.setComposerEnabled(false, true);");
+            await _turn.ComposerOffAsync();
             await RunScript("jameelcopilot.appendUserMessage(" + JsString(asked) + ");");
             await RunScript("jameelcopilot.appendAssistantMessage(" + JsString(id) + ", " + JsString(working) + ");");
             try
             {
-                await fill(id, _activeCts.Token);
+                await fill(id, _turn.Token);
             }
             catch (OperationCanceledException)
             {
@@ -92,10 +90,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             }
             finally
             {
-                _turnInFlight = false;
-                _activeCts?.Dispose();
-                _activeCts = null;
-                await RunScript("jameelcopilot.setComposerEnabled(true, false);");
+                await _turn.EndAsync();
             }
         }
 
