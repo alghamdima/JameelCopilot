@@ -136,7 +136,7 @@ multi-turn scenarios, with no score lower than the Phase 1 baseline.
 ## Progress
 | Phase | Status |
 | --- | --- |
-| 1 Measure | decisions taken; pending the owner's approval |
+| 1 Measure | built: request size and usage in the log and on TurnResult; evals (9 scenarios, deterministic graders) in Tests/Evals; 1418 green. Baseline: the owner's first `JC_EVAL=1` run |
 | 2 Context | pending |
 | 3 Period summary | pending |
 | 4 Visible plan | pending |

@@ -9,7 +9,6 @@ using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using JameelCopilot.Services;
 using JameelCopilot.Services.Chat;
-using JameelCopilot.Services.Prefs;
 using JameelCopilot.Tests.Helpers;
 using Xunit;
 
@@ -18,10 +17,11 @@ namespace JameelCopilot.Tests.Evals
     /// <summary>
     /// Runs <see cref="EvalScenarios"/> against the real model with the PC's
     /// real settings (the MSI's, on the company network), through the real
-    /// loop and tools over <see cref="EvalMailbox"/>, as the Inbox pane would.
+    /// loop and tools over <see cref="EvalMailbox"/>, with the Inbox pane's texts (not
+    /// its context of the selected email, which needs Outlook, nor a memory).
     /// Writes out\evals\&lt;time&gt;.md: each scenario's checks, rounds and
     /// size, and the answers. It measures; it does not fail on a low score.
-    /// Run: set JC_EVAL=1, then .\tools\Build.ps1 -Test -Filter "Category=Eval".
+    /// Run: $env:JC_EVAL = "1"; .\tools\Build.ps1 -CertThumbprint $thumb -Test -Filter "Category=Eval"
     /// </summary>
     [Collection("Config")]
     public class EvalRun
@@ -70,7 +70,7 @@ namespace JameelCopilot.Tests.Evals
                     SystemInstructions = SystemPromptBuilder.Pane("inbox") + "\n\n" + SystemPromptBuilder.Pane("reports"),
                     History = history,
                     IncludeWriteTools = false,
-                    Temperature = ResponseStyles.TemperatureFor(new UserPrefsService(null).Style),
+                    Temperature = ResponseStyles.TemperatureFor(ResponseStyles.Balanced),   // a new user's style
                 };
                 var result = await chat.RunTurnAsync(ctx, turn.Ask, host, new ChatEventSink(), CancellationToken.None);
                 records.Add(new EvalTurnRecord

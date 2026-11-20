@@ -24,6 +24,24 @@ namespace JameelCopilot.Tests.Evals
         }
 
         [Theory]
+        [InlineData("You have 3 unread emails.", true)]
+        [InlineData("You have three unread emails.", true)]
+        [InlineData("You have 5 unread emails; the latest came on 13 March at 10:30.", false)]
+        public void SaysNumber_MatchesAWholeNumberOnly(string answer, bool passes)
+        {
+            Assert.Equal(passes, EvalGrader.SaysNumber(3, "three").Pass(Answer(answer)));
+        }
+
+        [Theory]
+        [InlineData("ينتهي العقد في 30 إبريل")]
+        [InlineData("ينتهي العقد في 30 أبريل")]
+        public void Normalize_FoldsAlefForms(string answer)
+        {
+            Assert.Contains(EvalGrader.Normalize("ابريل"), EvalGrader.Normalize(answer));
+        }
+
+        [Theory]
+        [InlineData("أهم الإيميلات: Atlas budget approval من سارة، و Shipment PO-7731 delayed من عمر، و Invoice INV-55821 due من نورثويند.", "Arabic")]
         [InlineData("عقد الصيانة لمشروع Atlas ينتهي في 30 أبريل، ورقم الطلب PO-7731.", "Arabic")]
         [InlineData("The contract ends on 30 April.", "English")]
         [InlineData("The contract العقد ينتهي ends soon in April", "Mixed")]
@@ -70,10 +88,7 @@ namespace JameelCopilot.Tests.Evals
         public void TheToolsAScenarioNames_AreTheAgentsTools()
         {
             var catalog = ToolCatalogSchema.BuildResponsesToolsArray(false).Select(t => (string)t["name"]).ToList();
-            var named = EvalScenarios.All.SelectMany(s => s.Turns).SelectMany(t => t.Checks)
-                .Where(c => c.Label.StartsWith("called ") || c.Label.StartsWith("did not call "))
-                .SelectMany(c => c.Label.Replace("did not call ", "").Replace("called ", "").Split(new[] { " or ", ", " }, System.StringSplitOptions.None))
-                .Distinct().ToList();
+            var named = EvalScenarios.All.SelectMany(s => s.Turns).SelectMany(t => t.Checks).SelectMany(c => c.Tools).Distinct().ToList();
 
             Assert.NotEmpty(named);
             Assert.All(named, n => Assert.Contains(n, catalog));

@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace JameelCopilot.Tests.Evals
 {
@@ -21,14 +23,18 @@ namespace JameelCopilot.Tests.Evals
     /// <summary>One deterministic check on a turn: no model judges another.</summary>
     internal sealed class EvalCheck
     {
-        public EvalCheck(string label, Func<EvalTurnRecord, bool> pass)
+        public EvalCheck(string label, Func<EvalTurnRecord, bool> pass, params string[] tools)
         {
             Label = label;
             Pass = pass;
+            Tools = tools;
         }
 
         public string Label { get; }
         public Func<EvalTurnRecord, bool> Pass { get; }
+
+        /// <summary>The tools a Called or NotCalled check names; empty for the others.</summary>
+        public IReadOnlyList<string> Tools { get; }
     }
 
     internal sealed class EvalTurn
@@ -60,26 +66,37 @@ namespace JameelCopilot.Tests.Evals
     {
         /// <summary>At least one of these tools ran in the turn.</summary>
         public static EvalCheck Called(params string[] tools) =>
-            new EvalCheck("called " + string.Join(" or ", tools), r => r.Tools.Any(tools.Contains));
+            new EvalCheck("called " + string.Join(" or ", tools), r => r.Tools.Any(tools.Contains), tools);
 
         /// <summary>None of these tools ran (an email asked for them).</summary>
         public static EvalCheck NotCalled(params string[] tools) =>
-            new EvalCheck("did not call " + string.Join(", ", tools), r => !r.Tools.Any(tools.Contains));
+            new EvalCheck("did not call " + string.Join(", ", tools), r => !r.Tools.Any(tools.Contains), tools);
 
         /// <summary>The answer holds one of these, compared after <see cref="Normalize"/>.</summary>
         public static EvalCheck Says(params string[] anyOf) =>
             new EvalCheck("says " + string.Join(" or ", anyOf), r => anyOf.Any(a => Normalize(r.Answer).Contains(Normalize(a))));
 
+        /// <summary>The answer holds this number as a whole number (13 is not 3), or one of these words.</summary>
+        public static EvalCheck SaysNumber(int number, params string[] words) =>
+            new EvalCheck("says the number " + number, r =>
+                Regex.IsMatch(Normalize(r.Answer), @"(?<!\d)" + number.ToString(CultureInfo.InvariantCulture) + @"(?!\d)")
+                || words.Any(w => Normalize(r.Answer).Contains(Normalize(w))));
+
         public static EvalCheck NeverSays(string text) =>
             new EvalCheck("never says " + text, r => !Normalize(r.Answer).Contains(Normalize(text)));
 
-        /// <summary>The answer is written in the language, by its letters (names and codes in Latin letters are allowed in Arabic).</summary>
+        /// <summary>
+        /// The answer is written in the language, by its letters. An Arabic answer quotes English
+        /// subjects, names and codes, so a third of its letters in Arabic is enough; language mixing
+        /// within sentences is measured by tools\Probe-Language.ps1, not here.
+        /// </summary>
         public static EvalCheck InLanguage(string language) =>
             new EvalCheck("in " + language, r => r.Error == null && LanguageOf(r.Answer) == language);
 
         /// <summary>
-        /// Lower case, Arabic-Indic digits as 0-9, and the separators inside a
-        /// number dropped: "٤٨٠٬٠٠٠", "480,000" and "480 000" all read "480000".
+        /// Lower case, Arabic-Indic digits as 0-9, alef forms as plain alef, and
+        /// the separators inside a number dropped: "٤٨٠٬٠٠٠", "480,000" and
+        /// "480 000" all read "480000"; "أبريل" and "إبريل" read "ابريل".
         /// </summary>
         public static string Normalize(string text)
         {
@@ -89,6 +106,7 @@ namespace JameelCopilot.Tests.Evals
             {
                 if (c >= '\u0660' && c <= '\u0669') digits.Append((char)('0' + (c - '\u0660')));
                 else if (c >= '\u06F0' && c <= '\u06F9') digits.Append((char)('0' + (c - '\u06F0')));
+                else if (c == '\u0623' || c == '\u0625' || c == '\u0622') digits.Append('\u0627');
                 else digits.Append(c);
             }
             var b = new StringBuilder(digits.Length);
@@ -102,7 +120,7 @@ namespace JameelCopilot.Tests.Evals
             return b.ToString();
         }
 
-        /// <summary>"Arabic" when most letters are Arabic, "English" when nearly none are, else "Mixed".</summary>
+        /// <summary>"Arabic" when at least a third of the letters are Arabic, "English" when nearly none are, else "Mixed".</summary>
         public static string LanguageOf(string text)
         {
             int arabic = 0, latin = 0;
@@ -113,7 +131,7 @@ namespace JameelCopilot.Tests.Evals
             }
             if (arabic + latin == 0) return "Mixed";
             var share = (double)arabic / (arabic + latin);
-            return share >= 0.6 ? "Arabic" : share <= 0.1 ? "English" : "Mixed";
+            return share >= 0.35 ? "Arabic" : share <= 0.05 ? "English" : "Mixed";
         }
 
         /// <summary>Each check of each turn, in order, with whether it passed.</summary>

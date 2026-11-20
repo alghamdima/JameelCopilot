@@ -163,7 +163,10 @@ namespace JameelCopilot.Tests.Evals
                 && Has(m.Subject, a.SubjectContains) && Has(m.Body, a.BodyContains)
                 && (a.DateFrom == null || m.ReceivedAt >= a.DateFrom) && (a.DateTo == null || m.ReceivedAt <= a.DateTo)
                 && (a.ReadStatus != "unread" || m.Unread) && (a.ReadStatus != "read" || !m.Unread) && (a.IsUnread != true || m.Unread)
-                && a.FlagStatus != "flagged" && a.AttachmentFilter != "with");
+                // Nothing here is flagged, carries an attachment or has other than normal importance.
+                && a.FlagStatus != "flagged" && a.IsFlagged != true && a.AttachmentFilter != "with" && a.HasAttachment != true
+                && (a.ImportanceFilter == null || a.ImportanceFilter == "any" || a.ImportanceFilter == "normal")
+                && (a.Importance == null || a.Importance == "normal"));
             return a.SortOrder == "oldest" ? found.OrderBy(m => m.ReceivedAt) : found.OrderByDescending(m => m.ReceivedAt);
         }
 
