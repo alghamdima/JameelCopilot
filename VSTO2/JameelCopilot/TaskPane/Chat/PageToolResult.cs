@@ -14,7 +14,7 @@ namespace JameelCopilot.TaskPane.Chat
     {
         public static string For(string toolName, bool ok, string resultJson)
         {
-            if (ok || !CustomApiChatService.IsToolError(resultJson)) return resultJson;
+            if (ok) return resultJson;   // a failed call's output is always error-shaped (CustomApiChatService.DispatchAsync)
             string code = null;
             try
             {
@@ -22,7 +22,7 @@ namespace JameelCopilot.TaskPane.Chat
                 if (error is JObject e && e["code"]?.Type == JTokenType.String) code = (string)e["code"];
             }
             catch (JsonException) { }
-            var message = toolName == "outlook_export_pdf" ? ApiErrors.ExportFailed : ApiErrors.StepFailed;
+            var message = toolName == "outlook_export_pdf" ? ApiErrors.ForExport(code) : ApiErrors.StepFailed;
             return new JObject(new JProperty("error", new JObject(
                 new JProperty("code", code ?? "failed"),
                 new JProperty("message", message)))).ToString(Formatting.None);

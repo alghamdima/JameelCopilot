@@ -498,7 +498,10 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 && chipId != QuickActionChip.SummarizeChipId && chipId != QuickActionChip.AttachmentChipId && chipId != QuickActionChip.PrepMeetingChipId
                 && IsDraftLikeAnswer(userText, finalText, isTranslateChip))
             {
-                var selMsg = aboutMessage ?? await Task.Run(() => _surface?.GetCurrentSelection(includeFullBodies: false, maxItems: 1)?.Messages?.FirstOrDefault());
+                MessageDetail selMsg = aboutMessage;
+                // After the answer: Outlook refusing this read leaves the answer as it is, without Open reply.
+                try { selMsg = selMsg ?? await Task.Run(() => _surface?.GetCurrentSelection(includeFullBodies: false, maxItems: 1)?.Messages?.FirstOrDefault()); }
+                catch (System.Runtime.InteropServices.COMException ex) { TraceLog.Write("Reply offer: selection unavailable " + TraceLog.Code(ex), "InboxCopilot"); }
                 if (selMsg != null && !string.IsNullOrEmpty(selMsg.Id))
                 {
                     _drafts[assistantId] = new ReplyDraft { Message = selMsg, Text = finalText, FollowUp = false };
@@ -659,7 +662,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 TraceLog.Write("Sink.OnToolCallResult ok=" + ok + " resultLen=" + (resultJson?.Length ?? 0), "WebViewSink");
                 _ = _owner.RunScript("jameelcopilot.updateToolCallCard(" +
                     JsString(callId) + ", " + (ok ? "true" : "false") + ", " +
-                    JsString(summary) + ", " + JsString(PageToolResult.For(name, ok, resultJson)) + ");");
+                    JsString(ok ? summary : "") + ", " + JsString(PageToolResult.For(name, ok, resultJson)) + ");");
             }
             public override void OnMailboxChanged(string line)
             {

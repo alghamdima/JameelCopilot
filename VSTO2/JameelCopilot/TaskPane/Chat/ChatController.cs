@@ -115,7 +115,6 @@ namespace JameelCopilot.TaskPane.Chat
             catch (Exception ex)
             {
                 TraceLog.Write("InitializeAsync EXCEPTION: " + TraceLog.Failure(ex), "ChatController");
-                System.Diagnostics.Debug.WriteLine("ChatController.InitializeAsync: " + ex);
                 ShowFallback(ApiErrors.PaneFailed);
             }
         }
@@ -157,7 +156,6 @@ namespace JameelCopilot.TaskPane.Chat
             catch (Exception ex)
             {
                 TraceLog.Write("OnWebMessageReceived EXCEPTION: " + TraceLog.Failure(ex), "ChatController");
-                System.Diagnostics.Debug.WriteLine("ChatController bridge parse error: " + ex);
             }
         }
 
@@ -263,7 +261,6 @@ namespace JameelCopilot.TaskPane.Chat
             catch (Exception ex)
             {
                 TraceLog.Write("PushContextStrip EXCEPTION: " + TraceLog.Failure(ex), "ChatController");
-                System.Diagnostics.Debug.WriteLine("PushContextStrip error: " + ex);
             }
         }
 
@@ -362,7 +359,7 @@ namespace JameelCopilot.TaskPane.Chat
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine("BuildComposeContext error: " + ex);
+                TraceLog.Write("BuildComposeContext failed: " + TraceLog.Code(ex), "ChatController");
                 return "";
             }
         }
@@ -440,7 +437,7 @@ namespace JameelCopilot.TaskPane.Chat
                 _ = _owner.RunScript(
                     "jameelcopilot.updateToolCallCard(" +
                     JsString(callId) + ", " + (ok ? "true" : "false") + ", " +
-                    JsString(summary) + ", " + JsString(PageToolResult.For(name, ok, resultJson)) + ");");
+                    JsString(ok ? summary : "") + ", " + JsString(PageToolResult.For(name, ok, resultJson)) + ");");
             }
             public override void OnMailboxChanged(string line)
             {

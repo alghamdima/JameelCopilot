@@ -111,7 +111,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             var ctx = StructuredAnswers.NewContext(instructions, context, _chats.Memory);
             var result = await _chat.RunTurnAsync(ctx, request, _toolHost, new ChatEventSink(), ct);
             if (result.StopReason == StopReason.Cancelled) throw new OperationCanceledException();
-            if (result.StopReason == StopReason.Error) throw new CardProblem(result.ErrorMessage ?? "The AI service returned an error.");
+            if (result.StopReason == StopReason.Error) throw new CardProblem(result.ErrorMessage ?? ApiErrors.ErrorInAnswer);
             var answer = StructuredAnswers.ParseObject(result.FinalAssistantText);
             if (result.StopReason != StopReason.Completed || answer == null) throw new CardProblem(failed);
             return answer;

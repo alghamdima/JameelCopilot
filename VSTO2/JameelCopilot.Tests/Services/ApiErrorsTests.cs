@@ -28,6 +28,18 @@ namespace JameelCopilot.Tests.Services
             Assert.Equal("Jameel Copilot could not start its pane. Restart Outlook, and contact IT if it happens again.", ApiErrors.PaneFailed);
         }
 
+        // An export failure says what the user can act on, by its code; the exception's words never.
+        [Theory]
+        [InlineData("webview2_missing", "Microsoft Edge WebView2 Runtime is required to export PDF files. Contact IT.")]
+        [InlineData("disk_full", "The disk is full. Free some space, then try again.")]
+        [InlineData("file_locked", "The file is open in another program. Close it, then try again.")]
+        [InlineData("pdf_render_failed", "The export could not be made. Try again.")]
+        [InlineData(null, "The export could not be made. Try again.")]
+        public void AnExportFailure_SaysWhatToDo(string code, string text)
+        {
+            Assert.Equal(text, ApiErrors.ForExport(code));
+        }
+
         // The page gets a failed tool's code with ApiErrors' text; the model keeps the tool's own words.
         [Theory]
         [InlineData("outlook_export_pdf", "{\"error\":{\"code\":\"pdf_render_failed\",\"message\":\"Access to C:\\\\Users\\\\x\\\\a.pdf denied\"}}", "{\"error\":{\"code\":\"pdf_render_failed\",\"message\":\"The export could not be made. Try again.\"}}")]
@@ -40,9 +52,8 @@ namespace JameelCopilot.Tests.Services
 
         [Theory]
         [InlineData(true, "{\"subject\":\"error\"}")]
-        [InlineData(false, "{\"subject\":\"error\"}")]   // not a failure's shape: passed as it is
         [InlineData(true, "{\"error\":{\"code\":\"x\"}}")]
-        public void OtherResults_ReachThePageAsTheyAre(bool ok, string result)
+        public void ASuccessfulResult_ReachesThePageAsItIs(bool ok, string result)
         {
             Assert.Equal(result, JameelCopilot.TaskPane.Chat.PageToolResult.For("outlook_read_message", ok, result));
         }

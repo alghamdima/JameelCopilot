@@ -145,17 +145,17 @@ namespace JameelCopilot
                 // the host on Dispose; the host then drops its own COM
                 // subscription. Reverse order would leave a dangling handler.
                 try { AdvancedSearchRunner?.Dispose(); }
-                catch (Exception ex) { TraceLog.Write("Runner dispose: " + ex.Message, "ThisAddIn"); }
+                catch (Exception ex) { TraceLog.Write("Runner dispose: " + TraceLog.Code(ex), "ThisAddIn"); }
                 try { _advancedSearchHost?.Dispose(); }
-                catch (Exception ex) { TraceLog.Write("Host dispose: " + ex.Message, "ThisAddIn"); }
+                catch (Exception ex) { TraceLog.Write("Host dispose: " + TraceLog.Code(ex), "ThisAddIn"); }
                 try { _pdfRenderer?.Dispose(); }
-                catch (Exception ex) { TraceLog.Write("PDF renderer dispose: " + ex.Message, "ThisAddIn"); }
+                catch (Exception ex) { TraceLog.Write("PDF renderer dispose: " + TraceLog.Code(ex), "ThisAddIn"); }
 
                 ChatService?.Dispose();
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine("ThisAddIn_Shutdown error: " + ex);
+                TraceLog.Write("Shutdown failed: " + TraceLog.Code(ex), "ThisAddIn");
             }
         }
 
@@ -197,9 +197,9 @@ namespace JameelCopilot
             }
             catch (Exception ex)
             {
-                TraceLog.Write("ShowTaskPane error: " + ex, "ThisAddIn");
+                TraceLog.Write("ShowTaskPane error: " + TraceLog.Failure(ex), "ThisAddIn");
                 System.Windows.Forms.MessageBox.Show(
-                    $"Error: {ex.Message}",
+                    JameelCopilot.Services.ApiErrors.Unexpected,
                     "Jameel Copilot",
                     System.Windows.Forms.MessageBoxButtons.OK,
                     System.Windows.Forms.MessageBoxIcon.Error);
@@ -263,9 +263,9 @@ namespace JameelCopilot
                 }
                 catch (Exception ex)
                 {
-                    TraceLog.Write("ShowSettings error: " + ex, "ThisAddIn");
+                    TraceLog.Write("ShowSettings error: " + TraceLog.Failure(ex), "ThisAddIn");
                     System.Windows.Forms.MessageBox.Show(
-                        $"Error: {ex.Message}",
+                        JameelCopilot.Services.ApiErrors.Unexpected,
                         "Jameel Copilot",
                         System.Windows.Forms.MessageBoxButtons.OK,
                         System.Windows.Forms.MessageBoxIcon.Error);

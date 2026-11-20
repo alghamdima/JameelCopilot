@@ -82,7 +82,7 @@ namespace JameelCopilot.TaskPane.Chat
             {
                 // The code says what failed; the message may hold a path, so the user reads ApiErrors' text.
                 TraceLog.Write("ExportPdfAsync failed: " + ex.Code, "ExportBridge");
-                await PostErrorAsync(messageId, ex.Code, ApiErrors.ExportFailed).ConfigureAwait(false);
+                await PostErrorAsync(messageId, ex.Code, ApiErrors.ForExport(ex.Code)).ConfigureAwait(false);
             }
             catch (Exception ex)
             {

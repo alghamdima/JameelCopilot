@@ -21,6 +21,21 @@ namespace JameelCopilot.Services
         public const string RevealFailed = "The folder could not be shown.";
         public const string StepFailed = "This step could not be completed.";
         public const string PaneFailed = "Jameel Copilot could not start its pane. Restart Outlook, and contact IT if it happens again.";
+        /// <summary>An export failure's text by its code: what the user can act on, never the exception's words.</summary>
+        public static string ForExport(string code)
+        {
+            switch (code)
+            {
+                case "webview2_missing": return "Microsoft Edge WebView2 Runtime is required to export PDF files. Contact IT.";
+                case "webview2_init_failed": return "The PDF could not be made: WebView2 did not start. Restart Outlook, and contact IT if it happens again.";
+                case "disk_full": return "The disk is full. Free some space, then try again.";
+                case "file_locked": return "The file is open in another program. Close it, then try again.";
+                case "path_unavailable": return "The Reports folder is not available.";
+                case "pdf_render_timeout": return "The PDF took too long to make. Try again.";
+                default: return ExportFailed;
+            }
+        }
+
         public const string CutAtLimit = "[The answer reached the length limit and stops here.]";
 
         public static string ForStatus(HttpStatusCode status, TimeSpan? retryAfter)

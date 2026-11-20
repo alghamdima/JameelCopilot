@@ -48,34 +48,42 @@ namespace JameelCopilot.Tests.Services
         }
 
         // Outlook's error text for a bad search condition can quote the condition, which holds the user's
-        // words; the tools log TraceLog.Code(ex) (type and HRESULT) instead.
+        // words; the add-in logs TraceLog.Code(ex) or TraceLog.Failure(ex) (type, HRESULT, stack), never the text.
         [Fact]
-        public void TheTools_LogErrorCodes_NotErrorText()
+        public void NoTraceLine_WritesAnExceptionsText()
         {
-            var tools = Path.GetDirectoryName(RepoFiles.Find("VSTO2", "JameelCopilot", "Services", "Tools", "IOutlookTool.cs"));
-            var exports = Path.GetDirectoryName(RepoFiles.Find("VSTO2", "JameelCopilot", "Services", "Export", "PdfRenderer.cs"));
-            var panes = Path.GetDirectoryName(RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", "AITaskPane.cs"));
-            // .Message, or the whole exception ("+ ex"), whose text starts with its message.
-            var whole = new Regex(@"\+\s*ex\b(?!\s*\.)");
-            var texts = Directory.GetFiles(tools, "*.cs").Concat(Directory.GetFiles(exports, "*.cs")).Concat(Directory.GetFiles(panes, "*.cs", SearchOption.AllDirectories))
+            var root = Path.GetDirectoryName(RepoFiles.Find("VSTO2", "JameelCopilot", "JameelCopilot.csproj"));
+            var obj = Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar;
+            // .Message, the whole exception ("+ ex", ex.ToString(), {ex}), whose text starts with its message.
+            var whole = new Regex(@"\+\s*ex\b(?!\s*\.)|\bex\s*\.\s*ToString\s*\(|\{\s*ex\s*\}");
+            var texts = Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(obj))
                 .SelectMany(f => TraceStatements(File.ReadAllText(f)).Where(s => s.Contains(".Message") || whole.IsMatch(s)).Select(s => Path.GetFileName(f) + ": " + s))
                 .ToList();
 
             Assert.Empty(texts);
         }
 
-        // What the user reads of an error comes from ApiErrors (CLAUDE.md), never an exception's own text.
+        // What the user reads of an error comes from ApiErrors (CLAUDE.md), never an exception's own text:
+        // no file that shows the user anything (the panes, the add-in's message boxes) handles one.
         [Fact]
-        public void ThePanes_ShowNoExceptionTextToTheUser()
+        public void NoUserFacingCode_ShowsAnExceptionsText()
         {
             var panes = Path.GetDirectoryName(RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", "AITaskPane.cs"));
-            var shown = Directory.GetFiles(panes, "*.cs", SearchOption.AllDirectories)
-                .SelectMany(f => File.ReadAllLines(f).Where(l => l.Contains("showError(") && l.Contains(".Message")).Select(l => Path.GetFileName(f) + ": " + l.Trim()))
-                .ToList();
+            var userFacing = Directory.GetFiles(panes, "*.cs", SearchOption.AllDirectories)
+                .Concat(new[] { "ThisAddIn.cs", "Ribbon.cs", "SettingsForm.cs" }.Select(f => RepoFiles.Find("VSTO2", "JameelCopilot", f)));
+            var text = new Regex(@"\bex\s*\.\s*(Message|ToString\s*\()|\{\s*ex\.Message\s*\}");
 
-            Assert.Empty(shown);
-            // Stronger: no exception's text is handled in the panes at all (labels, export cards, bubbles).
-            Assert.Empty(Directory.GetFiles(panes, "*.cs", SearchOption.AllDirectories).Where(f => File.ReadAllText(f).Contains("ex.Message")));
+            Assert.Empty(userFacing.Where(f => text.IsMatch(File.ReadAllText(f))).Select(Path.GetFileName));
+        }
+
+        [Fact]
+        public void AFailure_IsLoggedWithItsCause_NeverItsText()
+        {
+            var cause = new System.IO.IOException("C:\\Users\\x\\Q4 salaries.pdf is locked", unchecked((int)0x80070020));
+            var line = JameelCopilot.Diagnostics.TraceLog.Failure(new System.InvalidOperationException("Export of Q4 salaries failed", cause));
+
+            Assert.StartsWith("InvalidOperationException 0x80131509 <- IOException 0x80070020", line);
+            Assert.DoesNotContain("salaries", line);
         }
 
         [Fact]

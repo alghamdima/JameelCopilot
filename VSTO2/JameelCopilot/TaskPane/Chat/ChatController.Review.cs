@@ -46,7 +46,7 @@ namespace JameelCopilot.TaskPane.Chat
                 if (result.StopReason != StopReason.Completed || answer == null)
                 {
                     var why = result.StopReason == StopReason.Cancelled ? "Stopped."
-                        : result.StopReason == StopReason.Error ? (result.ErrorMessage ?? "The AI service returned an error.")
+                        : result.StopReason == StopReason.Error ? (result.ErrorMessage ?? ApiErrors.ErrorInAnswer)
                         : "Jameel Copilot could not review the draft this time. Try again.";
                     await RunScript("jameelcopilot.replaceAssistantText(" + JsString(id) + ", " + JsString(why) + ");");
                     await RunScript("jameelcopilot.finalizeAssistantMessage(" + JsString(id) + ", {error:true});");
