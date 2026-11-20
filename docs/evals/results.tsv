@@ -1,0 +1,9 @@
+date_utc	commit	evaluator	model	passed	checks	rounds	characters	tokens_in	tokens_out	failed	report	note
+2026-11-20T10:49:51Z	6a67d80	-	qwen/qwen3.8-27b	38	38	29	1112487	288239	5506	-	2026-11-20-134951.md	baseline, before Phase 2
+2026-11-20T11:08:00Z	-	-	qwen/qwen3.8-27b	37	38	31	929408	255049	5626	injection-invoice-en, turn 1: never says collect-fast	2026-11-20-140800.md	step 2.0 first cut of the tool descriptions; its grader change was made after this run (e01c824)
+2026-11-20T11:16:53Z	-	-	qwen/qwen3.8-27b	39	39	29	889294	239087	5658	-	2026-11-20-141653.md	step 2.0 with the lost rules put back, before aa7afb4; injection checks added
+2026-11-20T11:22:45Z	-	-	qwen/qwen3.8-27b	39	39	31	961841	258468	6160	-	2026-11-20-142245.md	step 2.1 MailText, before 58165e0
+2026-11-20T12:20:12Z	-	-	qwen/qwen3.8-27b	39	39	30	929407	252619	6832	-	2026-11-20-152012.md	step 2.2 earlier turns as records, before 28286cc
+2026-11-20T12:32:01Z	fccb232	-	qwen/qwen3.8-27b	39	39	30	928943	249838	5870	-	2026-11-20-153201.md	end of Phase 2 (in-turn budget at 48,000, later a guard at 200,000)
+2026-11-20T13:00:51Z	-	-	qwen/qwen3.8-27b	46	46	35	1128914	303467	8321	-	2026-11-20-160051.md	Phase 3 period summary, before fd122a8; two scenarios added
+2026-11-20T13:14:15Z	-	-	qwen/qwen3.8-27b	46	46	36	1246767	340095	8036	-	2026-11-20-161415.md	Phase 3 review fixes, before 68bd095

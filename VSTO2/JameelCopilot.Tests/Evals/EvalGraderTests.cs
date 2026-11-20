@@ -145,6 +145,29 @@ namespace JameelCopilot.Tests.Evals
             Assert.False(EvalRun.SettingsFrom(n => n == "JC_EVAL_BASE_URL" ? "http://localhost:11434/v1" : "x").IsConfigured);   // https only
         }
 
+        // The evaluator is locked (docs/evals/README.md): a change to the grader, the scenarios or the mailbox is
+        // deliberate, in a commit of its own that also records the new fingerprint.
+        [Fact]
+        public void TheEvaluator_IsTheLockedOne()
+        {
+            Assert.True(EvalLock.Recorded() == EvalLock.Fingerprint(),
+                "The evaluator changed. If that is deliberate, follow docs/evals/README.md and put " + EvalLock.Fingerprint() + " in docs/evals/evaluator.sha256.");
+        }
+
+        [Fact]
+        public void AResultLine_HasEveryColumn_AndNamesTheFailedChecks()
+        {
+            var scenario = new EvalScenario("demo", new EvalTurn("Ask?", EvalGrader.Says("yes"), EvalGrader.Called("outlook_search_messages")));
+            var runs = new[] { (scenario, new List<EvalTurnRecord> { new EvalTurnRecord { Answer = "yes", Rounds = 2, RequestChars = 1234, PromptTokens = 300 } }) };
+
+            var line = EvalRun.ResultLine(new System.DateTime(2026, 11, 20, 10, 0, 0), "abc1234+dirty", "bcbd5c9953db7e95", "m1", runs, "r.md");
+            var cells = line.Split('\t');
+
+            Assert.Equal(EvalRun.ResultsHeader.Split('\t').Length, cells.Length);
+            Assert.Equal(new[] { "2026-11-20T10:00:00Z", "abc1234+dirty", "bcbd5c9953db", "m1", "1", "2", "2", "1234", "300", "-" }, cells.Take(10));
+            Assert.Equal("demo/1: called outlook_search_messages", cells[10]);
+        }
+
         [Fact]
         public void TheReport_CountsChecksAndShowsTheAnswers()
         {

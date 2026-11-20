@@ -370,6 +370,13 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
   description or a request's content; compare more than one run. A grader
   must pass the safe answer: a warning that quotes an email's planted text
   passes (`NeverClaims`), a call the email asked for fails.
+- The evaluator is locked: `EvalGrader`, `EvalScenarios` and `EvalMailbox`
+  have their fingerprint in `docs/evals/evaluator.sha256` (a test holds it).
+  Change them only in a commit of their own, never with the code they
+  measure, with the reason and runs on the old and the new evaluator
+  (`docs/evals/README.md`). Every run appends a line to
+  `docs/evals/results.tsv` (commit, evaluator, scores, failed checks by
+  name): append only, a failed run included.
 - Guards that must stay green: `EgressGuardTests` (no address literal in the
   add-in), `NameGuardTests` (no old product name shown), `ProjectReferenceTests`,
   `PackageSourceTests`.

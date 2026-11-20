@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -55,6 +56,12 @@ namespace JameelCopilot.Tests.Evals
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 File.WriteAllText(path, Report(runs), new UTF8Encoding(false));
                 Console.WriteLine("Eval report: " + path);
+
+                // The durable, append-only record: what was measured, on which code and which evaluator.
+                var root = Path.GetDirectoryName(RepoFiles.Find("CLAUDE.md"));
+                var results = Path.Combine(root, "docs", "evals", "results.tsv");
+                if (!File.Exists(results)) File.WriteAllText(results, ResultsHeader + "\n", new UTF8Encoding(false));
+                File.AppendAllText(results, ResultLine(DateTime.UtcNow, Commit(root), EvalLock.Fingerprint(), Config.Model, runs, Path.GetFileName(path)) + "\n", new UTF8Encoding(false));
             }
         }
 
@@ -106,6 +113,62 @@ namespace JameelCopilot.Tests.Evals
                 if (result.StopReason == StopReason.Error) break;
             }
             return records;
+        }
+
+        internal const string ResultsHeader = "date_utc\tcommit\tevaluator\tmodel\tpassed\tchecks\trounds\tcharacters\ttokens_in\ttokens_out\tfailed\treport\tnote";
+
+        /// <summary>
+        /// One run as a line of results.tsv: the totals, and each failed check by name (a total can hide
+        /// a critical one, such as the injection checks). Tabs and line breaks in names are flattened.
+        /// </summary>
+        internal static string ResultLine(DateTime utc, string commit, string evaluator, string model,
+            IReadOnlyList<(EvalScenario Scenario, List<EvalTurnRecord> Records)> runs, string report)
+        {
+            string Clean(string s) => (s ?? "-").Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ');
+            string N(int? n) => n?.ToString(CultureInfo.InvariantCulture) ?? "-";
+            var grades = runs.Select(r => EvalGrader.Grade(r.Scenario, r.Records)).ToList();
+            var all = runs.SelectMany(r => r.Records).ToList();
+            var failed = runs.SelectMany((r, i) => grades[i].Where(c => !c.Passed).Select(c => r.Scenario.Id + "/" + c.Turn + ": " + c.Label)).ToList();
+            return string.Join("\t",
+                utc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+                Clean(commit),
+                evaluator.Substring(0, Math.Min(12, evaluator.Length)),
+                Clean(model),
+                N(grades.Sum(g => g.Count(c => c.Passed))),
+                N(grades.Sum(g => g.Count)),
+                N(all.Sum(r => r.Rounds)),
+                N(all.Sum(r => r.RequestChars)),
+                N(Total(all.Select(r => r.PromptTokens))),
+                N(Total(all.Select(r => r.CompletionTokens))),
+                failed.Count == 0 ? "-" : Clean(string.Join("; ", failed)),
+                Clean(report),
+                "-");
+        }
+
+        // The commit measured, marked +dirty when the add-in or the tests had uncommitted changes.
+        private static string Commit(string root)
+        {
+            try
+            {
+                string Git(string args)
+                {
+                    using (var git = Process.Start(new ProcessStartInfo("git", args)
+                    {
+                        WorkingDirectory = root, RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true,
+                    }))
+                    {
+                        var output = git.StandardOutput.ReadToEnd().Trim();
+                        git.WaitForExit();
+                        return output;
+                    }
+                }
+                var head = Git("rev-parse --short HEAD");
+                return head.Length == 0 ? "-" : head + (Git("status --porcelain -- VSTO2").Length > 0 ? "+dirty" : "");
+            }
+            catch (Exception)
+            {
+                return "-";   // no git here: the line still records the run
+            }
         }
 
         internal static string Report(IReadOnlyList<(EvalScenario Scenario, List<EvalTurnRecord> Records)> runs)
