@@ -110,6 +110,11 @@ multi-turn scenarios, with no score lower than the Phase 1 baseline.
 | Framework | None: build on `RunTurnAsync` | Lightness in Outlook's process, one HTTP path, tested gateway quirks; Chat Completions keeps a server-side agent possible later |
 | Order | Measure, context, period summary, plan | Nothing improves without a measure; context is the largest cost and the cause of failing long turns |
 | Long jobs | Code-driven stages, not a free sub-agent | Predictable cost and Stop; the spec's `summarize_period` design |
+| Order (owner, 2026-11-20) | Measure, context, period summary, plan | As recommended |
+| Earlier turns (owner) | One-line records per tool call (tool, ids, subjects) | Flat cost over a session; follow-ups still find the email |
+| Body cap (owner) | 8,000 characters after cleaning, marked "truncated" | A long email fits once its quoted history is gone |
+| Evals (owner) | xUnit `Category=Eval`, `JC_EVAL=1`, real loop and settings, fake mailbox, run by the owner on a company PC | Only the real model can show compaction kept quality |
+| Constants, not settings | 200 emails, batches of 30, the context budget live in code | No installer change in this plan |
 
 ## Not yet specified
 - Phase 1: does the gateway send `usage` in a streamed answer without
@@ -129,7 +134,7 @@ multi-turn scenarios, with no score lower than the Phase 1 baseline.
 ## Progress
 | Phase | Status |
 | --- | --- |
-| 1 Measure | pending approval |
+| 1 Measure | decisions taken; pending the owner's approval |
 | 2 Context | pending |
 | 3 Period summary | pending |
 | 4 Visible plan | pending |
