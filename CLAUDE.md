@@ -36,9 +36,13 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
 - `VSTO2/JameelCopilot/` — the add-in.
   - `ThisAddIn.cs`, `Ribbon.cs`, `Ribbon.xml`; `TaskPane/` hosts the two
     controllers of the one page (`Chat/ChatController.cs` for a compose
-    window, `InboxCopilot/InboxCopilotController.cs` for the Inbox) and the
-    WebView2 bridge. What both need lives once: `Chat/ChatsBridge.cs` (saved
+    window, with its parts `.Review` and `.Drafts`;
+    `InboxCopilot/InboxCopilotController.cs` for the Inbox, with `.Replies`,
+    `.Schedule` and `.Cards`) and the WebView2 bridge. What both need lives
+    once: `Chat/PaneTurn.cs` (the one turn a pane runs at a time),
+    `Chat/ChatsBridge.cs` (saved
     chats and memory), `Chat/ComposeChips.cs` (chips and draft-card scripts),
+    `Chat/PageToolResult.cs` (what the page gets of a tool's result),
     `Chat/PrefsBridge.cs`, `Chat/ExportBridge.cs`, `Chat/RulesBridge.cs`,
     `Chat/WindowsBridge.cs` (a meeting card's window, and an email listed
     under an answer),
@@ -110,6 +114,10 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
 - All network requests go through `CustomApiChatService`. HTTPS only, no
   redirects, certificate validation left to Windows. Errors shown to the user
   come from `ApiErrors`; the service's own error text is never shown or logged.
+  Anything else that fails shows a fixed text too (`ApiErrors.Unexpected`,
+  `ForExport(code)`, `StepFailed`, `PaneFailed`), never an exception's text.
+  A failed tool's result reaches the page through `PageToolResult` (its code
+  with ApiErrors' text); the model keeps the tool's own words.
 - The chat service builds every system prompt with `SystemPromptBuilder`:
   the fixed core (`Prompts/core-agent.txt`, or `core-rewrite.txt` for a
   one-shot rewrite), then the pane's text (`ConversationContext.SystemInstructions`,
@@ -158,6 +166,14 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
   narrow surface interface for Outlook so a test can fake it. A guard that
   checked both controllers then reads the bridge and checks that each
   controller calls it.
+- Every turn of a pane (a chat turn, a draft, a review, a reply draft, a
+  card) runs through `PaneTurn`: `TryBegin()` (false while another turn
+  runs; a draft, a review and a reply take it after reading Outlook, the
+  check before that read is only an early exit), `ComposerOffAsync()` where
+  the turn's scripts put it, and `EndAsync()` in `finally`. The page's Stop
+  and `Dispose` call `Stop()`. No controller keeps its own flag or token
+  (`PaneTurnTests`). Learn my style runs on its own token and does not start
+  while a turn runs.
 - Answers Jameel Copilot shows as data (Prioritize, Review, Tidy) use the structured core
   (`core-structured.txt`, `ConversationContext.Structured`, no tools):
   `StructuredAnswers` puts emails in the prompt (sender text on one line,
@@ -266,10 +282,12 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
   otherwise.
 - The trace log takes names, sizes, codes and timings. Never mail content,
   prompts, tool arguments, tool results, response bodies or the key. An
-  exception is logged as `TraceLog.Code(ex)` (type and HRESULT), never
-  `ex.Message`: Outlook's text can quote a search condition or an address. A
-  search filter or an address is logged by its length. `LogContentTests`
-  holds both over `Services/Tools` and `TaskPane`.
+  exception is logged as `TraceLog.Code(ex)` (type and HRESULT), or as
+  `TraceLog.Failure(ex)` (its code and its inner exceptions' codes, then the
+  stack) where an unexpected failure must be traced, never `ex.Message` or
+  the exception itself: Outlook's text can quote a search condition or an
+  address. A search filter or an address is logged by its length.
+  `LogContentTests` holds both over the whole add-in.
 - Test seams are `internal` (e.g. `Config.Apply`, `SettingsForm.DescribeSettings`),
   visible to the tests through `InternalsVisibleTo`.
 

@@ -72,6 +72,7 @@ still reach the running turn.
 | Text for an unexpected error | `ApiErrors.Unexpected` = "Jameel Copilot ran into a problem. Try again."; type and code to the trace log | CLAUDE.md: errors shown come from ApiErrors (owner, 2026-11-20) |
 | Split the compose controller too | Yes: Phases 2 and 3 | Same hard-rule-1 break in both panes (owner, 2026-11-20) |
 | One turn gate | Yes, Phase 4, last, behaviour unchanged | Six copies of the same steps (owner, 2026-11-20) |
+| The composer goes off in its own step, not in TryBegin | `ComposerOffAsync()` where each turn had it | The chat turns show the user line first, cards after: one begin would reorder the page's scripts, and Phase 4 changes no behaviour (2026-11-20) |
 | Draft, Review and Reply take the gate after reading Outlook | `TryBegin()` there, returning when another turn began meanwhile | The early check alone let a second click run a second turn whose token the first turn disposed; the gate now holds what the early check promised (found at pickup, 2026-11-20) |
 | Summarize / Learn my style under the rewrite prompt | Out of this plan; its own change with Probe-Language | A prompt change needs the real model (owner, 2026-11-20) |
 
@@ -97,4 +98,4 @@ still reach the running turn.
 | 2 Inbox by feature | done: main 930 -> 679; Replies 160, Schedule 128; 53 members byte-identical; 1379 green |
 | 3 Compose by feature | done: main 715 -> 464; Review 98, Drafts 194; 46 members byte-identical; three guards read the parts; 1379 green |
 | 4 One turn gate | done: `PaneTurn` (TryBegin, ComposerOffAsync, EndAsync, Stop, Token); six copies, the two flags and four Stop/Dispose/export reads go; scripts keep their order; 1389 green, both new tests fail under a mutant |
-| 5 Docs | pending |
+| 5 Docs | done: CLAUDE.md names the controllers' parts, PaneTurn, PageToolResult, the fixed error texts and TraceLog.Failure |
