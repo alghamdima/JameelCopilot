@@ -739,7 +739,7 @@ namespace JameelCopilot.Tests.Services
         [Fact]
         public void WritingActions_UseTheActionContext()
         {
-            var pane = File.ReadAllText(RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", "Chat", "ChatController.cs"));
+            var pane = RepoFiles.ReadWithParts("VSTO2", "JameelCopilot", "TaskPane", "Chat", "ChatController.cs");
 
             // One-shot writing runs without tools; only the chat turn builds a context of its own.
             Assert.Contains("var ctx = CustomApiChatService.NewActionContext(action);", pane);

@@ -275,7 +275,7 @@ namespace JameelCopilot.Tests.Services
 
         private static string Source(params string[] path)
         {
-            return File.ReadAllText(RepoFiles.Find(path));
+            return RepoFiles.ReadWithParts(path);   // a class with its parts
         }
 
         [Fact]

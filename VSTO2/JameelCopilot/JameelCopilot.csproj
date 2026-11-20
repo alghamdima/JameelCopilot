@@ -422,6 +422,8 @@
       <DependentUpon>AITaskPane.cs</DependentUpon>
     </Compile>
     <Compile Include="TaskPane\Chat\ChatController.cs" />
+    <Compile Include="TaskPane\Chat\ChatController.Drafts.cs" />
+    <Compile Include="TaskPane\Chat\ChatController.Review.cs" />
     <Compile Include="TaskPane\Chat\ChatsBridge.cs" />
     <Compile Include="TaskPane\Chat\RulesBridge.cs" />
     <Compile Include="TaskPane\Chat\WindowsBridge.cs" />

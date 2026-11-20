@@ -88,6 +88,6 @@ still reach the running turn.
 | --- | --- |
 | 1 Errors from ApiErrors | done, widened after review: every path to the user, and the log; 1379 green |
 | 2 Inbox by feature | done: main 930 -> 679; Replies 160, Schedule 128; 53 members byte-identical; 1379 green |
-| 3 Compose by feature | pending |
+| 3 Compose by feature | done: main 715 -> 464; Review 98, Drafts 194; 46 members byte-identical; three guards read the parts; 1379 green |
 | 4 One turn gate | pending |
 | 5 Docs | pending |

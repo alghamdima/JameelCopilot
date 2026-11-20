@@ -98,7 +98,7 @@ namespace JameelCopilot.Tests.Services
             Assert.Contains("if (ComposeBody.FromWord(range.Text) != selection.Text) return false;", replace);
             Assert.DoesNotContain("Body =", editor);
 
-            var controller = File.ReadAllText(RepoFiles.Find("VSTO2", "JameelCopilot", "TaskPane", "Chat", "ChatController.cs"));
+            var controller = RepoFiles.ReadWithParts("VSTO2", "JameelCopilot", "TaskPane", "Chat", "ChatController.cs");
             Assert.Contains("ComposeDocument.ReplaceSelection(inspector, draft.Selection, draft.Text)", controller);
             Assert.Contains("_reviews.TryGetValue(reviewId, out var points)", controller);   // Apply uses the host's points
         }
