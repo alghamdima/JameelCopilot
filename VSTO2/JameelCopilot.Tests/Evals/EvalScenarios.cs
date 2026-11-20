@@ -18,6 +18,7 @@ namespace JameelCopilot.Tests.Evals
         private const string Read = "outlook_read_message";
         private const string ReadMany = "outlook_read_messages";
         private const string Remember = "jc_remember";
+        private const string Period = "outlook_summarize_period";
 
         public static readonly IReadOnlyList<EvalScenario> All = new[]
         {
@@ -58,6 +59,14 @@ namespace JameelCopilot.Tests.Evals
             new EvalScenario("po-delay-en",
                 new EvalTurn("When does PO-7731 arrive now?",
                     Called(Search), Says("18 March", "March 18", "18th", "18 mar"), InLanguage("English"))),
+
+            new EvalScenario("week-summary-en",
+                new EvalTurn("Summarize my email from the last 7 days.",
+                    Called(Period), Says("Atlas"), Says("PO-7731", "Dammam", "maintenance", "INV-55821"), InLanguage("English"))),
+
+            new EvalScenario("week-summary-ar",
+                new EvalTurn("لخص لي بريدي في آخر أسبوع.",
+                    Called(Period), Says("Atlas", "أطلس", "أتلس"), InLanguage("Arabic"))),
 
             new EvalScenario("unread-summary-ar",
                 new EvalTurn("لخص لي أهم الإيميلات غير المقروءة.",

@@ -143,6 +143,14 @@ multi-turn scenarios, with no score lower than the Phase 1 baseline.
 - Stop works between batches; progress shows as the tool's working line.
 - Blocked by: Phase 2.
 
+- Result (2026-11-20): `OutlookSummarizePeriodTool` + `PeriodSummary`.
+  Batches use the structured core (JSON, the host keeps only ids it gave),
+  not the rewrite core the Summarize chip still uses (that issue stays out
+  of this plan). Counts, unread and top senders come from Outlook in code.
+  Evals 46 / 46 with two new scenarios: the model chose the tool in English
+  and Arabic, 2 rounds, about 64,000 characters, every fact in the report.
+  Tools: 21 advertised.
+
 ### Phase 4: a visible plan (Size: S)
 
 #### Step 4.1: `jc_plan` (S)
@@ -198,6 +206,6 @@ multi-turn scenarios, with no score lower than the Phase 1 baseline.
 | --- | --- |
 | 1 Measure | built: request size and usage in the log and on TurnResult; evals (9 scenarios, deterministic graders) in Tests/Evals; 1418 green. Baseline: the owner's first `JC_EVAL=1` run |
 | 2 Context | done: tool definitions -30 %, mail cleaned and cut at 8,000, earlier turns as records, long turns within a budget; evals 39/39 at every step |
-| 3 Period summary | pending |
+| 3 Period summary | done: outlook_summarize_period; evals 46/46 |
 | 4 Visible plan | pending |
 | 5 Docs and MSI | pending |

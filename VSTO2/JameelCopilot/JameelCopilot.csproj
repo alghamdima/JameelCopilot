@@ -350,6 +350,7 @@
     <Compile Include="Services\DayBrief.cs" />
     <Compile Include="Services\WaitingReplies.cs" />
     <Compile Include="Services\StructuredAnswers.cs" />
+    <Compile Include="Services\PeriodSummary.cs" />
     <Compile Include="Services\ResponseStyles.cs" />
     <Compile Include="Services\SystemPromptBuilder.cs" />
     <Compile Include="Services\OutlookToolHost.cs" />
@@ -378,6 +379,7 @@
     <Compile Include="Services\Tools\WriteToolAudit.cs" />
     <Compile Include="Services\Tools\ToolArgs.cs" />
     <Compile Include="Services\Tools\MailText.cs" />
+    <Compile Include="Services\Tools\OutlookSummarizePeriodTool.cs" />
     <Compile Include="Services\EmailSummary.cs" />
     <Compile Include="Services\Tools\LiveOutlookSurface.Calendar.cs" />
     <Compile Include="Services\Tools\LiveOutlookSurface.Export.cs" />

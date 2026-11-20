@@ -16,7 +16,8 @@ namespace JameelCopilot.Services
     {
         private readonly ToolDispatcher _dispatcher;
 
-        public OutlookToolHost(IOutlookSurface surface, bool includeWriteTools)
+        /// <param name="chat">For the tools that ask the model themselves (a period's summary); null where there is none.</param>
+        public OutlookToolHost(IOutlookSurface surface, bool includeWriteTools, CustomApiChatService chat = null)
         {
             var tools = new List<IOutlookTool>
             {
@@ -40,6 +41,9 @@ namespace JameelCopilot.Services
                 new FindRoomsTool(),                     // meeting rooms and whether they are free
                 new GetOrgContextTool(),                 // user's org profile, team, manager, peers and building
                 new ProposeRuleTool(),                   // shows a rule; the user creates it
+                // A period's mail in stages; its requests offer no tools, so this host is only their argument.
+                new OutlookSummarizePeriodTool(chat == null ? null
+                    : (Func<Chat.ConversationContext, string, CancellationToken, Task<Chat.TurnResult>>)((ctx, request, ct) => chat.RunTurnAsync(ctx, request, this, new Chat.ChatEventSink(), ct))),
             };
             if (includeWriteTools)
             {

@@ -78,7 +78,7 @@ namespace JameelCopilot.Tests.Evals
         // One scenario as one session: each turn goes on from the history the last one left.
         private static async Task<List<EvalTurnRecord>> RunAsync(CustomApiChatService chat, EvalScenario scenario)
         {
-            var host = new RecordingHost(new OutlookToolHost(new EvalMailbox(), includeWriteTools: false));
+            var host = new RecordingHost(new OutlookToolHost(new EvalMailbox(), includeWriteTools: false, chat));
             var history = new List<JObject>();
             var records = new List<EvalTurnRecord>();
             foreach (var turn in scenario.Turns)

@@ -63,7 +63,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                         _surface = new LiveOutlookSurface(app, marshaller, ids,
                             composeInspector: null, explorer: explorer,
                             runner: runner, classifier: classifier);
-                        _toolHost = new OutlookToolHost(_surface, Config.WriteToolsEnabled);
+                        _toolHost = new OutlookToolHost(_surface, Config.WriteToolsEnabled, ChatService);
                         TraceLog.Write("surface + toolHost constructed", "InboxCopilotPane");
                     }
                 }

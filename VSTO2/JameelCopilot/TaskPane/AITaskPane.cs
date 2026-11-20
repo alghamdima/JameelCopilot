@@ -47,7 +47,7 @@ namespace JameelCopilot.TaskPane
                     var surface = new LiveOutlookSurface(addIn.Application, addIn.OutlookMarshaller, addIn.IdResolver,
                         composeInspector: inspector, explorer: null,
                         runner: addIn.AdvancedSearchRunner, classifier: addIn.FolderClassifier);
-                    var toolHost = new OutlookToolHost(surface, Config.WriteToolsEnabled);
+                    var toolHost = new OutlookToolHost(surface, Config.WriteToolsEnabled, addIn.ChatService);
                     ThreadOf(inspector, out var scope, out var title);
                     _chatController = new ChatController(
                         chatHost, addIn.ChatService, toolHost, surface, new ConversationStore(), addIn.UserPrefs,

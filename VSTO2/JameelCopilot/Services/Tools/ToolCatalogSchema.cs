@@ -241,6 +241,24 @@ namespace JameelCopilot.Services.Tools
                             new JProperty("filename_hint",    new JObject(new JProperty("type","string"), new JProperty("description", "Optional base name for the file."))))),
                         new JProperty("additionalProperties", false))),
 
+                BuildToolEntry(OutlookSummarizePeriodTool.ToolName,
+                    "Summarise all of a period's mail (a week, a month) in stages, without reading it into the chat: counts from Outlook, then topics and what needs a reply, written from batches of 30 emails. "
+                    + "Use it for 'summarise my week', 'what happened this month' or a digest over more than a few emails, instead of searching and reading them. "
+                    + "Above 200 emails it first answers with the count and an estimate: tell the user, and call again with confirmed:true only if they agree. "
+                    + "Newsletters and notices are skipped unless include_automated. Write the report from its counts and topics.",
+                    new JObject(
+                        new JProperty("type", "object"),
+                        new JProperty("required", new JArray("date_from", "date_to", "language")),
+                        new JProperty("properties", new JObject(
+                            new JProperty("date_from", new JObject(new JProperty("type", "string"), new JProperty("format", "date-time"), new JProperty("description", "Inclusive, ISO-8601 UTC."))),
+                            new JProperty("date_to", new JObject(new JProperty("type", "string"), new JProperty("format", "date-time"), new JProperty("description", "Exclusive, ISO-8601 UTC."))),
+                            new JProperty("language", new JObject(new JProperty("type", "string"), new JProperty("enum", new JArray("Arabic", "English")), new JProperty("description", "The language the user writes in."))),
+                            new JProperty("folder_id", new JObject(new JProperty("type", "string"), new JProperty("description", "Default Inbox; ids from outlook_list_folders."))),
+                            new JProperty("scope", new JObject(new JProperty("type", "string"), new JProperty("enum", new JArray("current_folder", "all_mail", "auto")))),
+                            new JProperty("include_automated", new JObject(new JProperty("type", "boolean"), new JProperty("description", "Default false."))),
+                            new JProperty("confirmed", new JObject(new JProperty("type", "boolean"), new JProperty("description", "True only after the user agreed to the estimate."))))),
+                        new JProperty("additionalProperties", false))),
+
                 BuildToolEntry("outlook_get_current_selection",
                     "Read the messages selected in the Outlook window, for 'this email' or 'reply to this'. "
                     + "Empty when nothing is selected or the chat is in a compose window.",
