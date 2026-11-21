@@ -66,7 +66,7 @@ namespace JameelCopilot.Tests.Services.Tools
             Assert.DoesNotContain(DayOfWeek.Sunday, MeetingTimes.WorkDays("mon-fri"));
         }
 
-        private sealed class Calendar : ICalendarSurface, IOutlookSurface
+        private class Calendar : ICalendarSurface, IOutlookSurface
         {
             public IReadOnlyList<CalendarEvent> Events = new CalendarEvent[0];
             public IDictionary<string, string> FreeBusy = new Dictionary<string, string>();
@@ -320,6 +320,166 @@ namespace JameelCopilot.Tests.Services.Tools
             Assert.Equal(new[] { "2026-11-19T10:00", "2026-11-19T13:30" }, returnedStarts);
             Assert.DoesNotContain("\\n", (string)json["agenda"]);
             Assert.Contains("Goal: Review\n\nKey points:\n- Item 1", (string)json["agenda"]);
+        }
+
+        // -- the period asked for ---------------------------------------------
+
+        // "Today" after working hours, or on the weekend, is the next working day: Friday and Saturday have none.
+        [Theory]
+        [InlineData(3, 17, 4)]   // Wednesday 17:00 -> Thursday
+        [InlineData(4, 17, 7)]   // Thursday 17:00 -> Sunday
+        [InlineData(5, 10, 7)]   // Friday -> Sunday
+        [InlineData(6, 10, 7)]   // Saturday -> Sunday
+        public void Today_AfterHoursOrOnTheWeekend_IsTheNextWorkingDay(int day, int hour, int expectedDay)
+        {
+            MeetingTimes.ResolvePeriodRange("today", "", Sunday.AddDays(day).AddHours(hour), out var from, out var to);
+
+            Assert.Equal(Sunday.AddDays(expectedDay).AddHours(8), from);
+            Assert.Equal(Sunday.AddDays(expectedDay).AddHours(18), to);
+        }
+
+        [Fact]
+        public void Today_InWorkingHours_IsTheRestOfToday()
+        {
+            var now = Sunday.AddHours(10);
+
+            MeetingTimes.ResolvePeriodRange("today", "", now, out var from, out var to);
+
+            Assert.Equal(now, from);
+            Assert.Equal(Sunday.AddHours(18), to);
+        }
+
+        private static Calendar EveryoneFree() => new Calendar
+        {
+            FreeBusy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["me"] = Grid(), ["req@example.com"] = Grid() },
+        };
+
+        private static async Task<JObject> FindTimes(IOutlookSurface surface, string extra = "", string to = "2030-01-07T17:00") =>
+            JObject.Parse(await new FindMeetingTimesTool().ExecuteAsync(
+                "{\"attendees\":[\"req@example.com\"],\"date_from\":\"2030-01-07T09:00\",\"date_to\":\"" + to + "\"" + extra + "}", surface, CancellationToken.None));
+
+        // No time is proposed past the end the user asked for; a date alone means the whole of that day.
+        [Fact]
+        public async Task FindTimes_ProposesNothingPastTheEndAsked()
+        {
+            var untilNoon = await FindTimes(EveryoneFree(), to: "2030-01-07T12:00");
+
+            Assert.NotEmpty(untilNoon["slots"]);
+            Assert.All(untilNoon["slots"], s => Assert.True(string.CompareOrdinal((string)s["end"], "2030-01-07T12:00") <= 0, (string)s["end"]));
+
+            var wholeNextDay = await FindTimes(EveryoneFree(), to: "2030-01-08");
+
+            Assert.Contains(wholeNextDay["slots"], s => ((string)s["start"]).StartsWith("2030-01-08"));
+        }
+
+        // -- what the times were checked against -------------------------------
+
+        // A time that is free only because a tentative invitation was not counted says so.
+        [Fact]
+        public async Task FindTimes_SaysWhenItCountedTentativeAsFree()
+        {
+            var tentative = new Calendar
+            {
+                FreeBusy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["me"] = Grid(), ["req@example.com"] = new string('1', 48 * 14) },
+            };
+
+            var loose = await FindTimes(tentative);
+            var strict = await FindTimes(EveryoneFree());
+
+            Assert.NotEmpty(loose["slots"]);
+            Assert.True((bool)loose["tentative_ignored"]);
+            Assert.Null(strict["tentative_ignored"]);
+        }
+
+        // Without the user's own calendar the times are not checked against it: the result says so.
+        [Fact]
+        public async Task FindTimes_SaysWhenTheUsersOwnCalendarWasNotRead()
+        {
+            var withoutMine = new Calendar
+            {
+                FreeBusy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["req@example.com"] = Grid() },
+            };
+
+            Assert.True((bool)(await FindTimes(withoutMine))["own_calendar_not_read"]);
+            Assert.Null((await FindTimes(EveryoneFree()))["own_calendar_not_read"]);
+        }
+
+        private sealed class CalendarWithRooms : Calendar, IPeopleSurface
+        {
+            public Func<DateTime, IReadOnlyList<RoomInfo>> RoomsAt = _ => new RoomInfo[0];
+            public IReadOnlyList<PersonMatch> ResolvePeople(IReadOnlyList<string> names) => new PersonMatch[0];
+            public IReadOnlyList<RoomInfo> FindRooms(DateTime start, DateTime end, string nameContains, int max) => RoomsAt(start);
+        }
+
+        private static readonly RoomInfo Ho1Room = new RoomInfo { Name = "HO1 Crown", Email = "crown@example.com", Free = true };
+        private static readonly RoomInfo Ho2Room = new RoomInfo { Name = "HO2 Falcon", Email = "falcon@example.com", Free = true };
+
+        private static CalendarWithRooms FreeWithRooms(Func<DateTime, IReadOnlyList<RoomInfo>> roomsAt) => new CalendarWithRooms
+        {
+            FreeBusy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["me"] = Grid(), ["req@example.com"] = Grid() },
+            RoomsAt = roomsAt,
+        };
+
+        // No room free in the building asked for: the earliest times still come, with the rooms that are free, and the result says so.
+        [Fact]
+        public async Task FindTimes_WithNoRoomFreeInTheBuilding_KeepsTheEarliestTimes_AndSaysSo()
+        {
+            var result = await FindTimes(FreeWithRooms(_ => new[] { Ho2Room }), ",\"required_room_building\":\"HO1\"");
+
+            var starts = result["slots"].Select(s => (string)s["start"]).ToList();
+            Assert.True(starts.Count >= 3, string.Join(",", starts));
+            Assert.Equal("2030-01-07T09:00", starts[0]);
+            Assert.Equal("HO1", (string)result["no_free_room_in_building"]);
+            Assert.Equal("falcon@example.com", (string)result["slots"][0]["free_rooms"][0]["email"]);
+        }
+
+        [Fact]
+        public async Task FindTimes_WithARoomFreeInTheBuildingAtSomeTimes_GivesOnlyThose()
+        {
+            var result = await FindTimes(FreeWithRooms(start => start.Hour == 11 ? new[] { Ho2Room, Ho1Room } : new[] { Ho2Room }), ",\"required_room_building\":\"HO1\"");
+
+            Assert.Equal(new[] { "2030-01-07T11:00" }, result["slots"].Select(s => (string)s["start"]));
+            Assert.Equal(new[] { "crown@example.com" }, result["slots"][0]["free_rooms"].Select(r => (string)r["email"]));
+            Assert.Null(result["no_free_room_in_building"]);
+        }
+
+        // -- a proposal's times are checked, one time too -----------------------
+
+        private static async Task<JObject> Propose(Calendar calendar, params string[] starts) =>
+            JObject.Parse(await new ProposeMeetingTool().ExecuteAsync(
+                "{\"subject\":\"Sync\",\"attendees\":[\"req@example.com\"],\"agenda\":\"Goal\",\"slots\":["
+                + string.Join(",", starts.Select(s => "{\"start\":\"2030-01-07T" + s + "\",\"end\":\"2030-01-07T" + s.Substring(0, 2) + ":59\"}")) + "]}",
+                calendar, CancellationToken.None));
+
+        private static Calendar BusyAtTen(string who) => new Calendar
+        {
+            FreeBusy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["me"] = who == "me" ? Grid((Slot(0, 10), Slot(0, 11))) : Grid(),
+                ["req@example.com"] = who == "req" ? Grid((Slot(0, 10), Slot(0, 11))) : Grid(),
+            },
+        };
+
+        // The only time proposed is busy for someone: it is shown, and the result names who, so the user is told.
+        [Theory]
+        [InlineData("req", "req@example.com")]
+        [InlineData("me", "you")]
+        public async Task ProposeMeeting_ChecksASingleTime_AndNamesWhoIsBusy(string busy, string named)
+        {
+            var result = await Propose(BusyAtTen(busy), "10:00");
+
+            Assert.Equal(new[] { named }, result["slots"][0]["busy_attendees"].Select(b => (string)b));
+            Assert.Contains("busy", (string)result["status"]);
+        }
+
+        [Fact]
+        public async Task ProposeMeeting_WithAFreeTime_DropsTheBusyOnes_AndNamesNobody()
+        {
+            var result = await Propose(BusyAtTen("req"), "10:00", "11:00");
+
+            Assert.Equal(new[] { "2030-01-07T11:00" }, result["slots"].Select(s => (string)s["start"]));
+            Assert.Null(result["slots"][0]["busy_attendees"]);
+            Assert.DoesNotContain("busy", (string)result["status"]);
         }
     }
 }

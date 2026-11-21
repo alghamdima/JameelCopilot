@@ -47,6 +47,7 @@ namespace JameelCopilot.Services.Tools
         {
             var grids = freeBusy.Where(f => f != null).ToList();
             var need = Math.Max(1, (durationMinutes + SlotMinutes - 1) / SlotMinutes);
+            var until = to.TimeOfDay == TimeSpan.Zero ? to.Date.AddDays(1) : to;   // a date alone is the whole of that day
             var found = new List<Tuple<DateTime, DateTime>>();
             for (var day = from.Date; day <= to.Date && found.Count < max; day = day.AddDays(1))
             {
@@ -57,6 +58,7 @@ namespace JameelCopilot.Services.Tools
                 {
                     if (start < from) continue;
                     var end = start.AddMinutes(durationMinutes);
+                    if (end > until) break;   // nothing past the end asked for
                     if (skipSlot != null && skipSlot(start, end)) continue;
                     var first = (int)((start - gridStart).TotalMinutes / SlotMinutes);
                     if (first < 0) continue;
@@ -92,7 +94,18 @@ namespace JameelCopilot.Services.Tools
             var p = (period ?? "this_week").Trim().ToLowerInvariant();
             if (p == "today")
             {
-                from = now.TimeOfDay < new TimeSpan(16, 30, 0) ? now : today.AddDays(1).AddHours(8);
+                // After working hours, or on a day off, "today" has no time left: the next working day (sun-thu) is meant.
+                var workDays = WorkDays(null);
+                var day = today;
+                if (now.TimeOfDay >= new TimeSpan(16, 30, 0) || !workDays.Contains(day.DayOfWeek))
+                {
+                    do { day = day.AddDays(1); } while (!workDays.Contains(day.DayOfWeek));
+                    from = day.AddHours(8);
+                }
+                else
+                {
+                    from = now;
+                }
                 to = from.Date.AddHours(18);
                 return;
             }
@@ -252,10 +265,12 @@ namespace JameelCopilot.Services.Tools
                 rawAll = MeetingTimes.Find(requiredGrids, from.Date, from, to, duration,
                     new TimeSpan(8, 0, 0), new TimeSpan(17, 0, 0), workDays, max: 18, perDay: 6, skipSlot: OverlapsBreak, ignoreTentative: ignoreTentative);
             }
+            var tentativeIgnored = false;
             if (rawAll.Count == 0 && !ignoreTentative)
             {
-                // If strict free ('0') found zero slots across everyone, retry ignoring tentative ('1') invitations.
+                // Nothing is free for everyone: try again counting tentative ('1') invitations as free, and say so in the result.
                 rawAll = MeetingTimes.Find(requiredGrids, from.Date, from, to, duration, dayStart, dayEnd, workDays, max: 18, perDay: 6, skipSlot: OverlapsBreak, ignoreTentative: true);
+                if (rawAll.Count > 0) tentativeIgnored = ignoreTentative = true;
             }
 
             var slots = rawAll
@@ -292,37 +307,33 @@ namespace JameelCopilot.Services.Tools
             var prefBuilding = !string.IsNullOrEmpty(requiredBuilding)
                 ? requiredBuilding
                 : ((surface as IOrgSurface)?.GetOrgContext()?.PreferredBuilding ?? "");
-            var noRoomInBuildingSlots = 0;
-            for (int i = 0; i < slots.Count; i++)
+            // The free rooms of each time first (the first five times, or all of them when a building is asked for),
+            // then which times to show: those with a room in that building; when none has one, the earliest times
+            // as they are, and the result says the building has no free room.
+            var buildingAsked = !string.IsNullOrEmpty(requiredBuilding);
+            var freeRoomsOf = new Dictionary<int, List<RoomInfo>>();
+            var withRoomInBuilding = new List<int>();
+            for (int i = 0; i < slots.Count && book != null && (i < 5 || buildingAsked); i++)
+            {
+                var rooms = book.FindRooms(slots[i].Item1, slots[i].Item2, "", FindRoomsTool.MaxRooms);
+                if (rooms == null) continue;
+                var free = rooms
+                    .Where(r => r.Free == true)
+                    .OrderBy(r => !string.IsNullOrEmpty(prefBuilding) && (r.Name ?? "").IndexOf(prefBuilding, StringComparison.OrdinalIgnoreCase) >= 0 ? 0 : 1)
+                    .ToList();
+                var inBuilding = buildingAsked ? free.Where(r => (r.Name ?? "").IndexOf(requiredBuilding, StringComparison.OrdinalIgnoreCase) >= 0).ToList() : free;
+                if (buildingAsked && inBuilding.Count > 0)
+                {
+                    free = inBuilding;
+                    withRoomInBuilding.Add(i);
+                }
+                freeRoomsOf[i] = free;
+            }
+            var noFreeRoomInBuilding = buildingAsked && freeRoomsOf.Count > 0 && withRoomInBuilding.Count == 0;
+            foreach (var i in withRoomInBuilding.Count > 0 ? withRoomInBuilding : Enumerable.Range(0, slots.Count).ToList())
             {
                 var s = slots[i];
-                List<RoomInfo> verifiedFreeRooms = null;
-                if (book != null && (slotArray.Count < 5 || !string.IsNullOrEmpty(requiredBuilding)))
-                {
-                    var rooms = book.FindRooms(s.Item1, s.Item2, "", FindRoomsTool.MaxRooms);
-                    if (rooms != null)
-                    {
-                        verifiedFreeRooms = rooms
-                            .Where(r => r.Free == true)
-                            .OrderBy(r => !string.IsNullOrEmpty(prefBuilding) && (r.Name ?? "").IndexOf(prefBuilding, StringComparison.OrdinalIgnoreCase) >= 0 ? 0 : 1)
-                            .ToList();
-                        if (!string.IsNullOrEmpty(requiredBuilding))
-                        {
-                            var inBuilding = verifiedFreeRooms.Where(r => (r.Name ?? "").IndexOf(requiredBuilding, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
-                            if (inBuilding.Count > 0)
-                            {
-                                verifiedFreeRooms = inBuilding;
-                            }
-                            else
-                            {
-                                noRoomInBuildingSlots++;
-                                // Skip slots where no room in the requested building is actually free, unless all slots lack one.
-                                if (slots.Count - noRoomInBuildingSlots >= 1 && slotArray.Count < 3) continue;
-                            }
-                        }
-                    }
-                }
-
+                freeRoomsOf.TryGetValue(i, out var verifiedFreeRooms);
                 if (slotArray.Count >= 6) break;
                 var slotObj = new JObject(
                     new JProperty("start", CalendarArgs.Local(s.Item1)),
@@ -356,6 +367,10 @@ namespace JameelCopilot.Services.Tools
                 new JProperty("calendars_not_read", new JArray(unknown.Cast<object>())),
                 new JProperty("time_zone", "local"));
             if (!string.IsNullOrEmpty(prefBuilding)) outObj.Add("preferred_building", prefBuilding);
+            // What the times were not checked against, for the user to be told.
+            if (tentativeIgnored) outObj.Add("tentative_ignored", true);
+            if (myGrid == null) outObj.Add("own_calendar_not_read", true);
+            if (noFreeRoomInBuilding) outObj.Add("no_free_room_in_building", requiredBuilding);
             return Task.FromResult(outObj.ToString(Formatting.None));
         }
 
@@ -499,36 +514,30 @@ namespace JameelCopilot.Services.Tools
             var reqAttendees = proposal.Attendees.Where(a => string.IsNullOrEmpty(selfEmail) || !string.Equals(a, selfEmail, StringComparison.OrdinalIgnoreCase)).ToList();
             var optAttendees = (proposal.OptionalAttendees ?? new string[0]).Where(a => string.IsNullOrEmpty(selfEmail) || !string.Equals(a, selfEmail, StringComparison.OrdinalIgnoreCase)).ToList();
 
-            // Verify proposed slots against actual Free/Busy of "me" + required attendees so a model-hallucinated busy slot never reaches the UI card.
+            // Every proposed time, one time too, is checked against the user's and the required attendees' calendars, so a
+            // time the model made up never reaches the card as free. Times free for everyone are kept alone; when none is
+            // (a partial overlap from outlook_find_meeting_times), the times stay and name who is busy.
+            List<List<string>> busyAt = null;
             var calendar = surface as ICalendarSurface;
-            if (calendar != null && proposal.Slots.Count > 1)
+            if (calendar != null && proposal.Slots.Count > 0)
             {
                 var earliestDay = proposal.Slots.Min(s => s.Item1.Date);
                 var fb = calendar.GetFreeBusy(reqAttendees, earliestDay);
                 if (fb != null && fb.Count > 0)
                 {
-                    var validSlots = proposal.Slots.Where(s =>
+                    List<string> Busy(Tuple<DateTime, DateTime> s)
                     {
-                        if (FindMeetingTimesTool.OverlapsBreak(s.Item1, s.Item2)) return false;
-                        if (fb.TryGetValue("me", out var myG) && !string.IsNullOrEmpty(myG) && MeetingTimes.IsFree(myG, earliestDay, s.Item1, s.Item2, ignoreTentative: true) == false)
-                        {
-                            return false;
-                        }
-                        foreach (var reqP in reqAttendees)
-                        {
-                            if (fb.TryGetValue(reqP, out var pg) && !string.IsNullOrEmpty(pg) && MeetingTimes.IsFree(pg, earliestDay, s.Item1, s.Item2, ignoreTentative: true) == false)
-                            {
-                                return false;
-                            }
-                        }
-                        return true;
-                    }).ToList();
-                    if (validSlots.Count > 0)
-                    {
-                        proposal.Slots = validSlots;
+                        var busy = new List<string>();
+                        if (fb.TryGetValue("me", out var mine) && MeetingTimes.IsFree(mine, earliestDay, s.Item1, s.Item2, ignoreTentative: true) == false) busy.Add("you");
+                        busy.AddRange(reqAttendees.Where(p => fb.TryGetValue(p, out var theirs) && MeetingTimes.IsFree(theirs, earliestDay, s.Item1, s.Item2, ignoreTentative: true) == false));
+                        return busy;
                     }
+                    var validSlots = proposal.Slots.Where(s => !FindMeetingTimesTool.OverlapsBreak(s.Item1, s.Item2) && Busy(s).Count == 0).ToList();
+                    if (validSlots.Count > 0) proposal.Slots = validSlots;
+                    else busyAt = proposal.Slots.Select(Busy).ToList();
                 }
             }
+            var someoneBusy = busyAt != null && busyAt.Any(b => b.Count > 0);
 
             var slotRoomsJson = new List<JArray>();
             if (book != null && proposal.Slots.Count > 0)
@@ -608,11 +617,13 @@ namespace JameelCopilot.Services.Tools
                     {
                         sj.Add("free_rooms", slotRoomsJson[idx]);
                     }
+                    if (busyAt != null && busyAt[idx].Count > 0) sj.Add("busy_attendees", new JArray(busyAt[idx].Cast<object>()));
                     return sj;
                 }))),
                 new JProperty("agenda", proposal.Agenda),
                 new JProperty("room", proposal.Room),
-                new JProperty("status", "Shown to the user, who picks a time to open the meeting request. Nothing is sent: say that you proposed it."));
+                new JProperty("status", "Shown to the user, who picks a time to open the meeting request. Nothing is sent: say that you proposed it."
+                    + (someoneBusy ? " No time is free for everyone: tell the user who is busy at each time (busy_attendees)." : "")));
             if (optAttendees.Count > 0)
             {
                 result.Add("optional_attendees", new JArray(optAttendees.Cast<object>()));
