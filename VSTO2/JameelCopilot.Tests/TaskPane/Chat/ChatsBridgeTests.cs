@@ -311,14 +311,14 @@ namespace JameelCopilot.Tests.TaskPane.Chat
             var pane = new ChatsBridge(Archive(), new UserMemoryService(_mailbox), new ConversationStore(),
                 script => { _scripts.Add(script); return Task.CompletedTask; }, null, null, () => _busy, () => _now, prompts, () => changed++);
 
-            Assert.Equal("+ Add your own prompt", (string)pane.PromptsGroup()["chips"].Single()["label"]);
+            Assert.Equal("Add your own prompt", (string)pane.PromptsGroup()["chips"].Single()["label"]);
 
             Assert.True(pane.Handle("prompt_add", new JObject(new JProperty("text", "Summarize what [name] sent me this week, please."))));
             Assert.True(pane.Handle("prompt_add", new JObject(new JProperty("text", "My week."))));
 
             var chips = (JArray)pane.PromptsGroup()["chips"];
             Assert.Equal("My prompts", (string)pane.PromptsGroup()["title"]);
-            Assert.Equal(new[] { "Summarize what [name] sent...", "My week.", "+ Add" }, chips.Select(c => (string)c["label"]));
+            Assert.Equal(new[] { "Summarize what [name] sent...", "My week.", "Add a prompt" }, chips.Select(c => (string)c["label"]));
             Assert.Equal(new[] { "fill", "send", "prompts" }, chips.Select(c => (string)c["mode"]));
             Assert.Equal("Summarize what [name] sent me this week, please.", (string)chips[0]["prompt"]);
             Assert.Equal(2, changed);

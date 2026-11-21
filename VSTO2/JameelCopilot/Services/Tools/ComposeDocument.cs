@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using JameelCopilot.Diagnostics;
 using Outlook = Microsoft.Office.Interop.Outlook;
@@ -26,16 +27,19 @@ namespace JameelCopilot.Services.Tools
                 if (doc != null)
                 {
                     Split(doc, out int ownEnd, out int quotedStart);
+                    int end = doc.Content.End;
                     TraceLog.Write("Read: own text ends at " + ownEnd + ", quoted message starts at " + quotedStart +
-                                   " of " + doc.Content.End, "ComposeDocument");
+                                   " of " + end, "ComposeDocument");
+                    // A new email quotes nothing (quotedStart is the end), and a range that starts at the end is out of range in Word.
+                    var quoted = quotedStart < end ? doc.Range(quotedStart, end).Text : "";
                     return new ComposeBody(
                         ComposeBody.StripSignatureAndFooter(ComposeBody.FromWord(doc.Range(0, ownEnd).Text)),
-                        ComposeBody.StripThreadSignatures(ComposeBody.FromWord(doc.Range(quotedStart, doc.Content.End).Text)));
+                        ComposeBody.StripThreadSignatures(ComposeBody.FromWord(quoted)));
                 }
             }
             catch (Exception ex) when (ex is COMException || ex is InvalidCastException)
             {
-                TraceLog.Write("Read: editor unavailable (" + ex.GetType().Name + "), using the plain body", "ComposeDocument");
+                TraceLog.Write("Read: editor unavailable (" + TraceLog.Code(ex) + "), using the plain body", "ComposeDocument");
             }
 
             // shortcut: plain text has no mark for the signature, so it stays in Own; the editor path has none of this.
@@ -51,7 +55,7 @@ namespace JameelCopilot.Services.Tools
             if (doc == null) return false;
             var clean = ComposeBody.CleanDraftForEmail(text, out var extractedSubject);
             TryFillEmptySubject(inspector, extractedSubject);
-            doc.Range(0, 0).InsertBefore(ComposeBody.ToWord(clean) + "\r");
+            KeepMarks(doc, 0, () => doc.Range(0, 0).InsertBefore(ComposeBody.ToWord(clean) + "\r"));
             return true;
         }
 
@@ -89,8 +93,50 @@ namespace JameelCopilot.Services.Tools
             // A signature or quoted message follows: the new text ends its own
             // paragraph. Otherwise the document's last paragraph mark stays.
             bool followed = ownEnd < end;
-            doc.Range(0, followed ? ownEnd : end - 1).Text = ComposeBody.ToWord(clean) + (followed ? "\r" : "");
+            int replaced = followed ? ownEnd : end - 1;
+            KeepMarks(doc, replaced, () => doc.Range(0, replaced).Text = ComposeBody.ToWord(clean) + (followed ? "\r" : ""));
             return true;
+        }
+
+        /// <summary>
+        /// Runs a write that changes the text before <paramref name="changedUpTo"/> and puts Outlook's two marks back
+        /// where they were. Word moves a mark when text is written at its start: the signature's mark then takes in the
+        /// new text, and the next read finds nothing typed. Nothing after the change moves, so each mark keeps its
+        /// distance from the document's end.
+        /// </summary>
+        private static void KeepMarks(Word.Document doc, int changedUpTo, Action change)
+        {
+            int oldEnd = doc.Content.End;
+            var marks = new List<(string Name, int Start, int End)>();
+            foreach (var name in new[] { SignatureMark, QuotedMark })
+            {
+                if (!doc.Bookmarks.Exists(name)) continue;
+                var range = doc.Bookmarks[name].Range;
+                marks.Add((name, range.Start, range.End));
+            }
+            change();
+            int newEnd = doc.Content.End;
+            foreach (var mark in marks)
+            {
+                try
+                {
+                    doc.Bookmarks.Add(mark.Name, doc.Range(MarkAfter(mark.Start, changedUpTo, oldEnd, newEnd), MarkAfter(mark.End, changedUpTo, oldEnd, newEnd)));
+                }
+                catch (COMException ex)
+                {
+                    // The text is written; only the next read's split is at risk.
+                    TraceLog.Write("KeepMarks: could not put a mark back (" + TraceLog.Code(ex) + ")", "ComposeDocument");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Where a mark is after a write that changed the text before <paramref name="changedUpTo"/>: as far from the
+        /// document's end as before; a mark that started inside the changed text starts where the change ends.
+        /// </summary>
+        internal static int MarkAfter(int markPos, int changedUpTo, int oldEnd, int newEnd)
+        {
+            return newEnd - (oldEnd - Math.Max(markPos, changedUpTo));
         }
 
         private static void TryFillEmptySubject(Outlook.Inspector inspector, string subject)
@@ -114,12 +160,47 @@ namespace JameelCopilot.Services.Tools
         {
             var doc = Editor(inspector);
             if (doc == null) return null;
-            var selection = doc.ActiveWindow?.Selection;
-            if (selection == null || selection.End <= selection.Start) return null;
+            var selection = SelectionIn(doc);
+            if (selection == null) return null;
+            if (selection.End <= selection.Start)
+            {
+                TraceLog.Write("ReadSelection: none (collapsed)", "ComposeDocument");
+                return null;
+            }
             Split(doc, out int ownEnd, out _);
-            if (selection.Start < 0 || selection.End > ownEnd) return null;
+            if (selection.Start < 0 || selection.End > ownEnd)
+            {
+                TraceLog.Write("ReadSelection: none (outside own text: " + selection.Start + "-" + selection.End +
+                               ", own text ends at " + ownEnd + ")", "ComposeDocument");
+                return null;
+            }
             var text = ComposeBody.FromWord(doc.Range(selection.Start, selection.End).Text);
             return text.Length == 0 ? null : new ComposeSelection(selection.Start, selection.End, text);
+        }
+
+        // The document's own window: ActiveWindow threw while the pane had the focus (a company PC, 2026-11-21).
+        // Then the application's selection, only when it is in this document.
+        private static Word.Selection SelectionIn(Word.Document doc)
+        {
+            try
+            {
+                if (doc.Windows.Count > 0) return doc.Windows[1].Selection;
+            }
+            catch (COMException ex)
+            {
+                TraceLog.Write("ReadSelection: the document's window failed (" + TraceLog.Code(ex) + ")", "ComposeDocument");
+            }
+            try
+            {
+                var selection = doc.Application.Selection;
+                if (selection != null && ReferenceEquals(selection.Document, doc)) return selection;
+                TraceLog.Write("ReadSelection: none (the selection is in another window)", "ComposeDocument");
+            }
+            catch (COMException ex)
+            {
+                TraceLog.Write("ReadSelection: the application's selection failed (" + TraceLog.Code(ex) + ")", "ComposeDocument");
+            }
+            return null;
         }
 
         /// <summary>
@@ -132,7 +213,7 @@ namespace JameelCopilot.Services.Tools
             if (doc == null || selection == null || selection.End > doc.Content.End) return false;
             var range = doc.Range(selection.Start, selection.End);
             if (ComposeBody.FromWord(range.Text) != selection.Text) return false;
-            range.Text = ComposeBody.ToWord(text);
+            KeepMarks(doc, selection.End, () => range.Text = ComposeBody.ToWord(text));
             return true;
         }
 
@@ -155,8 +236,16 @@ namespace JameelCopilot.Services.Tools
                 if (at >= 0 && (doc.Range(0, at).Text ?? "") == text.Substring(0, at)) quotedStart = at;
             }
             int sigStart = StartOf(doc, SignatureMark, end);
+            bool signatureMarked = sigStart < end;
+            if (sigStart > 0 && sigStart < quotedStart)
+            {
+                // The signature starts a paragraph, but Word moves its mark as text is typed at it, so the mark can start
+                // inside the user's sentence; the rest of that paragraph is theirs.
+                var paragraph = doc.Range(sigStart, sigStart).Paragraphs[1].Range;
+                if (paragraph.Start < sigStart) sigStart = Math.Min(paragraph.End, quotedStart);
+            }
             ownEnd = Math.Min(sigStart, quotedStart);
-            if (sigStart == end && ownEnd > 0)
+            if (!signatureMarked && ownEnd > 0)
             {
                 // Manual signature without _MailAutoSig bookmark: find where the clean text ends
                 // so ReplaceOwnText preserves the manual signature block below it.

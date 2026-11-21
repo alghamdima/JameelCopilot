@@ -104,7 +104,8 @@ namespace JameelCopilot.Services.Tools
             var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var nowUtc = DateTime.UtcNow;
             var dayBase = day.Date;
-            result["me"] = GetCachedOrFetchFreeBusy("__me__", dayBase, nowUtc, () => Run(() => FreeBusyOf(_application.Session.CurrentUser, dayBase)));
+            result["me"] = GetCachedOrFetchFreeBusy("__me__", dayBase, nowUtc,
+                () => Run(() => FreeBusyOf(_application.Session.CurrentUser, dayBase)) ?? OwnCalendarGrid(dayBase));
             foreach (var person in people ?? new string[0])
             {
                 var who = (person ?? "").Trim();
@@ -120,6 +121,26 @@ namespace JameelCopilot.Services.Tools
                 }));
             }
             return result;
+        }
+
+        private const int OwnGridDays = 31;   // what Recipient.FreeBusy covers: a shorter grid would show later days as not free
+
+        // The user's own free/busy can fail where their calendar folder reads (a company PC, 2026-11-21): the grid then
+        // comes from the folder. A full list (the limit reached) may miss items, so it counts as not read, never as free.
+        private string OwnCalendarGrid(DateTime day)
+        {
+            try
+            {
+                var events = ListCalendarEvents(day, day.AddDays(OwnGridDays), 200);
+                var full = events.Count >= 200;
+                JameelCopilot.Diagnostics.TraceLog.Write("Own free/busy from the calendar folder: " + events.Count + " items" + (full ? ", too many to trust" : ""), "LiveOutlookSurface");
+                return full ? null : MeetingTimes.GridFrom(events, day, OwnGridDays);
+            }
+            catch (COMException ex)
+            {
+                JameelCopilot.Diagnostics.TraceLog.Write("Own calendar folder unavailable: " + JameelCopilot.Diagnostics.TraceLog.Code(ex), "LiveOutlookSurface");
+                return null;
+            }
         }
 
         private static string FreeBusyOf(Outlook.Recipient recipient, DateTime day)

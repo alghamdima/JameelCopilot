@@ -177,5 +177,15 @@ namespace JameelCopilot.Tests
             Assert.Contains("private Outlook.Explorer GetLiveExplorer()", surface);
             Assert.DoesNotContain("System.Windows.Forms.Application.DoEvents()", surface);
         }
+
+        // No button's text starts with a symbol: one drawn before a word showed flipped on the page ("+ New").
+        [Fact]
+        public void PageButtons_StartWithALetter()
+        {
+            var labels = Regex.Matches(WebUi("index.html"), @"<button\b[^>]*>([^<]+)</button>").Cast<Match>()
+                .Select(m => m.Groups[1].Value.Trim()).Where(text => text.Length > 0).ToList();
+            Assert.NotEmpty(labels);
+            Assert.All(labels, label => Assert.True(char.IsLetter(label[0]), label));
+        }
     }
 }

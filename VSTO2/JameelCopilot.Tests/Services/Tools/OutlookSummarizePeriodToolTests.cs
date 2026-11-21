@@ -103,11 +103,24 @@ namespace JameelCopilot.Tests.Services.Tools
 
             Assert.Equal("needs_confirmation", (string)first["status"]);
             Assert.True((int)first["estimated_tokens"] > 0);
+            // Both numbers are in the words the model is given: told to give them, it gave the count alone.
+            Assert.Contains(((int)first["messages_in_period"]).ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " emails", (string)first["message"]);
+            Assert.Contains(((int)first["estimated_tokens"]).ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " tokens", (string)first["message"]);
+            Assert.DoesNotContain("at least", (string)first["message"]);
             Assert.Empty(_asked);
 
             var agreed = await Run(tool, args.Replace("\"include_automated\": false", "\"include_automated\": false, \"confirmed\": true"));
 
             Assert.NotNull(agreed["topics"]);
+        }
+
+        // At the search's limit (1,000) the count is a floor: "1,000 emails" read as an exact count on a company PC.
+        [Fact]
+        public void ConfirmMessage_SaysAtLeast_AtTheLimit_InInvariantDigits()
+        {
+            Assert.Contains("at least 1,000 emails", OutlookSummarizePeriodTool.ConfirmMessage(1000, true, 400000));
+            Assert.Contains("about 400,000 tokens", OutlookSummarizePeriodTool.ConfirmMessage(1000, true, 400000));
+            Assert.StartsWith("Tell the user both numbers: 250 emails", OutlookSummarizePeriodTool.ConfirmMessage(250, false, 100000));
         }
 
         // confirmed:true counts only after the tool itself gave the estimate for that period.

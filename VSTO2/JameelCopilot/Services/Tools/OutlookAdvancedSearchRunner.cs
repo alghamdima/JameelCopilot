@@ -69,6 +69,8 @@ namespace JameelCopilot.Services.Tools
                     TaskCreationOptions.RunContinuationsAsynchronously);
                 _pending[tag] = tcs;
 
+                // AdvancedSearch takes bare DASL: the "@SQL=" that Items.Restrict needs fails it with 0x8007064F (bad query syntax).
+                if (filter != null && filter.StartsWith("@SQL=", StringComparison.OrdinalIgnoreCase)) filter = filter.Substring(5);
                 try { _host.Start(scope, filter, searchSubFolders, tag); }
                 catch (Exception ex)
                 {

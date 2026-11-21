@@ -94,7 +94,7 @@ namespace JameelCopilot.Tests.Services
             var replace = editor.Substring(editor.IndexOf("public static bool ReplaceSelection(", StringComparison.Ordinal));
             replace = replace.Substring(0, replace.IndexOf("private static Word.Document Editor(", StringComparison.Ordinal));
 
-            Assert.Contains("if (selection.Start < 0 || selection.End > ownEnd) return null;", read);
+            Assert.Contains("if (selection.Start < 0 || selection.End > ownEnd)", read);
             Assert.Contains("if (ComposeBody.FromWord(range.Text) != selection.Text) return false;", replace);
             Assert.DoesNotContain("Body =", editor);
 

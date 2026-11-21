@@ -46,6 +46,22 @@ namespace JameelCopilot.Tests.Services.Tools
             }
         }
 
+        // The filter is built for Items.Restrict; AdvancedSearch rejects its "@SQL=" prefix (0x8007064F on a company PC).
+        [Fact]
+        public async Task RunAsync_GivesAdvancedSearchTheFilterWithoutTheRestrictPrefix()
+        {
+            var host = new FakeAdvancedSearchHost();
+            using (var runner = new OutlookAdvancedSearchRunner(host))
+            {
+                var task = runner.RunAsync("'\\\\store\\Inbox'", "@SQL=\"urn:schemas:httpmail:read\" = 0", false,
+                    TimeSpan.FromSeconds(5), CancellationToken.None);
+                host.RaiseCompleted(await WaitForTag(host), new MessageProjectionInput[0]);
+                await task;
+
+                Assert.Equal("\"urn:schemas:httpmail:read\" = 0", host.StartCalls.Single().Filter);
+            }
+        }
+
         [Fact]
         public async Task RunAsync_NoCompletion_TimesOutAndStops()
         {

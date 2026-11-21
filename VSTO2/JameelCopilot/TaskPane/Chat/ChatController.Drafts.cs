@@ -37,7 +37,7 @@ namespace JameelCopilot.TaskPane.Chat
             }
             catch (Exception ex)
             {
-                TraceLog.Write("OnUi failed: " + ex.GetType().Name, "ChatController");
+                TraceLog.Write("OnUi failed: " + TraceLog.Code(ex), "ChatController");
                 return failed;
             }
         }

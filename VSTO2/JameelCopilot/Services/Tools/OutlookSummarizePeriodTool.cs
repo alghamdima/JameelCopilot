@@ -42,6 +42,19 @@ namespace JameelCopilot.Services.Tools
 
         public string Name => ToolName;
 
+        /// <summary>
+        /// What the model tells the user before a large summary, with both numbers written in: told only "the count and
+        /// the estimated tokens", the model gave the count alone (acceptance run, 2026-11-21). At the search's limit the
+        /// count is a floor.
+        /// </summary>
+        internal static string ConfirmMessage(int emails, bool atLeast, int tokens)
+        {
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            return "Tell the user both numbers: " + (atLeast ? "at least " : "") + emails.ToString("N0", culture) + " emails in this period, "
+                + "and about " + tokens.ToString("N0", culture) + " tokens to summarise them. Ask before going on; "
+                + "call again with confirmed:true only if they agree, or narrow the period.";
+        }
+
         public async Task<string> ExecuteAsync(string argsJson, IOutlookSurface surface, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
@@ -81,13 +94,13 @@ namespace JameelCopilot.Services.Tools
             if (total > _askAbove && !confirmed)
             {
                 _estimated.Add(key);
+                var tokens = Math.Min(total, PeriodSummary.MaxEmails) * PeriodSummary.TokensPerEmail;
                 return new JObject(
                     new JProperty("status", "needs_confirmation"),
                     new JProperty("period", period),
                     new JProperty("messages_in_period", total),
-                    new JProperty("estimated_tokens", Math.Min(total, PeriodSummary.MaxEmails) * PeriodSummary.TokensPerEmail),
-                    new JProperty("message", "Tell the user how many emails this is and the estimated tokens, and ask before going on. "
-                        + "Call again with confirmed:true only if they agree, or narrow the period.")).ToString(Formatting.None);
+                    new JProperty("estimated_tokens", tokens),
+                    new JProperty("message", ConfirmMessage(total, search.Truncated || total >= PeriodSummary.MaxEmails, tokens))).ToString(Formatting.None);
             }
 
             var includeAutomated = args["include_automated"]?.Type == JTokenType.Boolean && (bool)args["include_automated"];

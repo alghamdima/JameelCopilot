@@ -488,4 +488,10 @@ After completing any feature or significant change, perform a self-review:
   and the start of the quoted message (`_MailOriginal`) with hidden Word
   bookmarks. They are not documented and no test here can open Outlook: a
   change to `ComposeDocument` needs the compose checks in `Deploy/README.txt`
-  run by hand.
+  run by hand. Word moves a mark when text is written at its start (the
+  signature's mark takes in the new text), so every write goes through
+  `ComposeDocument.KeepMarks`; and `doc.Range(end, end)` at the document's end
+  is out of range (a new email quotes nothing).
+- **AdvancedSearch** takes bare DASL: the `@SQL=` that `Items.Restrict` needs
+  fails it with 0x8007064F (bad query syntax). `OutlookAdvancedSearchRunner`
+  drops the prefix, so both kinds of call can share `BuildRestrictFilter`.

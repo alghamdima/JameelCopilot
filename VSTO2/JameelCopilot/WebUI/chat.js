@@ -1375,22 +1375,21 @@
       });
 
       var topics = data.topics || [];
-      if (topics.length) {
-        entry.content.appendChild(elt('div', 'day-section', 'Catch up (' + topics.length + ')'));
-        topics.forEach(function(topic) {
-          var box = elt('div', 'topic');
-          var title = elt('div', 'topic-title', topic.title || '');
-          title.dir = 'auto';
-          box.appendChild(title);
-          if (topic.summary) {
-            var summary = elt('div', 'topic-summary', topic.summary);
-            summary.dir = 'auto';
-            box.appendChild(summary);
-          }
-          (topic.emails || []).forEach(function(m) { box.appendChild(sourceRow(m)); });
-          entry.content.appendChild(box);
-        });
-      }
+      entry.content.appendChild(elt('div', 'day-section', 'Catch up (' + topics.length + ')'));
+      if (!topics.length) entry.content.appendChild(elt('div', 'day-empty', 'Nothing new to catch up on.'));
+      topics.forEach(function(topic) {
+        var box = elt('div', 'topic');
+        var title = elt('div', 'topic-title', topic.title || '');
+        title.dir = 'auto';
+        box.appendChild(title);
+        if (topic.summary) {
+          var summary = elt('div', 'topic-summary', topic.summary);
+          summary.dir = 'auto';
+          box.appendChild(summary);
+        }
+        (topic.emails || []).forEach(function(m) { box.appendChild(sourceRow(m)); });
+        entry.content.appendChild(box);
+      });
 
       var meetings = data.meetings;
       entry.content.appendChild(elt('div', 'day-section', "Today's meetings" + (meetings ? ' (' + meetings.length + ')' : '')));
@@ -1499,7 +1498,7 @@
       entry.raw = '';
       entry.container.classList.add('msg-priorities');
       (groups || []).forEach(function(group) {
-        if (!group || !group.items || !group.items.length) return;
+        if (!group || !group.items) return;   // an empty group still shows its head: "Needs you (0)"
         var section = elt('div', 'prio-group prio-' + group.level);
         var head = button('prio-head', (group.label || group.level) + ' (' + group.items.length + ')');
         var list = elt('div', 'prio-list');

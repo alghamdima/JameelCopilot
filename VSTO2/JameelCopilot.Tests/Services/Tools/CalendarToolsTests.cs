@@ -57,6 +57,31 @@ namespace JameelCopilot.Tests.Services.Tools
             Assert.Contains(slots, s => s.Item1.Date == new DateTime(2026, 11, 22));   // the next Sunday
         }
 
+        // The user's own grid from their calendar folder, when their free/busy cannot be read.
+        [Fact]
+        public void GridFrom_MarksEachSlotWithTheBusiestItem()
+        {
+            CalendarEvent Item(DateTime start, DateTime end, string showAs) => new CalendarEvent { Start = start, End = end, ShowAs = showAs };
+            var grid = MeetingTimes.GridFrom(new[]
+            {
+                Item(Sunday.AddHours(9), Sunday.AddHours(10), "busy"),
+                Item(Sunday.AddHours(9.5), Sunday.AddHours(11), "tentative"),      // overlaps the busy hour
+                Item(Sunday.AddDays(1), Sunday.AddDays(2), "free"),                 // a free all-day item stays free
+                Item(Sunday.AddDays(-1).AddHours(23), Sunday.AddHours(1), "out_of_office"),   // began the day before
+                Item(Sunday.AddDays(2).AddHours(14).AddMinutes(10), Sunday.AddDays(2).AddHours(14).AddMinutes(40), "elsewhere"),
+            }, Sunday, 3);
+
+            Assert.Equal(3 * 48, grid.Length);
+            Assert.Equal("33", grid.Substring(Slot(0, 0), 2));
+            Assert.Equal('0', grid[Slot(0, 1)]);
+            Assert.Equal("2211", grid.Substring(Slot(0, 9), 4));
+            Assert.Equal('0', grid[Slot(0, 11)]);
+            Assert.Equal(new string('0', 48), grid.Substring(Slot(1, 0), 48));
+            Assert.Equal("44", grid.Substring(Slot(2, 14), 2));   // 14:10-14:40 touches two slots
+            Assert.Equal(false, MeetingTimes.IsFree(grid, Sunday, Sunday.AddHours(9), Sunday.AddHours(10)));
+            Assert.Equal(true, MeetingTimes.IsFree(grid, Sunday, Sunday.AddHours(10), Sunday.AddHours(11), ignoreTentative: true));
+        }
+
         [Fact]
         public void WorkDays_SunToThu_ByDefault_OrMonToFri()
         {

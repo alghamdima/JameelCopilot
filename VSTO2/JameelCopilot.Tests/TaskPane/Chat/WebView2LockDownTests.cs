@@ -383,8 +383,8 @@ namespace JameelCopilot.Tests.TaskPane.Chat
             Assert.Equal(0, (int)page["sourcesParsed"]);
             Assert.Equal(0, (int)page["noSources"]);
 
-            // Prioritize my inbox: groups with counts (an empty group is left out), text only, low folded, no Reply on low.
-            Assert.Equal("Needs you (1)|For information (1)", (string)page["prioHeads"]);
+            // Prioritize my inbox: every group with its count (an empty one says (0)), text only, low folded, no Reply on low.
+            Assert.Equal("Needs you (1)|Can wait (0)|For information (1)", (string)page["prioHeads"]);
             Assert.Equal(hostile, (string)page["prioReason"]);
             Assert.Equal(0, (int)page["prioParsed"]);
             Assert.True((bool)page["lowFolded"]);
@@ -469,7 +469,7 @@ namespace JameelCopilot.Tests.TaskPane.Chat
   function texts(sel) { return [].map.call(document.querySelectorAll(sel), function (e) { return e.textContent; }); }
 
   // The user's own prompts: chips, and a view to add, change and delete them.
-  o.setQuickActions([{ title: 'My prompts', chips: [{ label: 'Weekly', prompt: 'Summarize my week.', mode: 'send' }, { label: '+ Add', mode: 'prompts' }] }]);
+  o.setQuickActions([{ title: 'My prompts', chips: [{ label: 'Weekly', prompt: 'Summarize my week.', mode: 'send' }, { label: 'Add a prompt', mode: 'prompts' }] }]);
   document.querySelectorAll('.qa-chip')[1].click();
   r.promptsShown = !document.getElementById('viewPrompts').hidden && document.getElementById('viewChat').hidden;
   o.setPrompts([{ id: 'p1', text: HOSTILE }]);
@@ -607,9 +607,9 @@ namespace JameelCopilot.Tests.TaskPane.Chat
             Assert.Equal(new[] { "Try again" }, page["todoRetry"].Select(t => (string)t));
             Assert.Equal(0, (int)page["dayParsed"]);
 
-            // Nothing asked and an unreadable calendar are said in words; no empty Catch up section.
-            Assert.Equal(new[] { "Nothing in your recent mail asks something of you.", "Your calendar could not be read." }, page["dayEmpty"].Select(t => (string)t));
-            Assert.Equal(new[] { "To do (0)", "Today's meetings" }, page["dayEmptySections"].Select(t => (string)t));
+            // Nothing asked, nothing to catch up on and an unreadable calendar are said in words; every section shows.
+            Assert.Equal(new[] { "Nothing in your recent mail asks something of you.", "Nothing new to catch up on.", "Your calendar could not be read." }, page["dayEmpty"].Select(t => (string)t));
+            Assert.Equal(new[] { "To do (0)", "Catch up (0)", "Today's meetings" }, page["dayEmptySections"].Select(t => (string)t));
             Assert.Equal("This email asks nothing of you.", (string)page["noTodos"]);
 
             Assert.Equal("Follow up", (string)page["waitButton"]);

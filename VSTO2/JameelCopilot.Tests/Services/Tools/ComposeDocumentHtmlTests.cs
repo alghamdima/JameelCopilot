@@ -92,5 +92,29 @@ namespace JameelCopilot.Tests.Services.Tools
             Assert.DoesNotContain("draft.Body = args.BodyPlaintext", method);
             foreach (var verb in new[] { ".Send(", ".Display(" }) Assert.DoesNotContain(verb, method);
         }
+
+        // Outlook's marks after a write before them: the same distance from the end. A signature mark that had taken
+        // in the user's text (it started at 40, inside the replaced 0-60) starts after the new text.
+        [Theory]
+        [InlineData(100, 0, 300, 350, 150)]     // Insert at the top: the mark moves by what was inserted
+        [InlineData(60, 60, 300, 280, 40)]      // Replace up to the mark: it starts where the new text ends
+        [InlineData(40, 60, 300, 280, 40)]      // the mark was inside the replaced text: it starts where the new text ends
+        [InlineData(300, 60, 300, 280, 280)]    // a mark's end at the document's end stays there
+        public void MarkAfter_KeepsTheDistanceFromTheEnd(int mark, int changedUpTo, int oldEnd, int newEnd, int expected)
+        {
+            Assert.Equal(expected, ComposeDocument.MarkAfter(mark, changedUpTo, oldEnd, newEnd));
+        }
+
+        // Every write keeps the marks; the selection is not read through ActiveWindow, which threw while the pane had
+        // the focus; a new email's read asks Word for no range at the document's end. Outlook-only: checked by hand too.
+        [Fact]
+        public void ComposeDocument_KeepsMarks_AndReadsWhatWordCanGive()
+        {
+            var source = File.ReadAllText(RepoFiles.Find("VSTO2", "JameelCopilot", "Services", "Tools", "ComposeDocument.cs"));
+
+            Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(source, @"\bKeepMarks\(doc, ").Count);
+            Assert.DoesNotContain(".ActiveWindow", source);
+            Assert.Contains("quotedStart < end ? doc.Range(quotedStart, end).Text : \"\"", source);
+        }
     }
 }

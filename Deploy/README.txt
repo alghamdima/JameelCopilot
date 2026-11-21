@@ -433,7 +433,8 @@ rollout. Each line should be true.
   [ ] In a reply, type a short instruction and press Draft: the card holds
       your answer written from that instruction.
   [ ] Type two lines in a reply, press Formal, then Replace my text: only
-      your two lines change.
+      your two lines change, the signature starts on its own line, and
+      Review pressed next finds the new text (it does not say to write first).
   [ ] In the Inbox, select an email and press Draft a reply, then Open
       reply: Outlook's reply window opens with the text above your
       signature. Nothing is sent.
@@ -490,6 +491,9 @@ rollout. Each line should be true.
   [ ] Ask for a meeting with a colleague whose week is full: Jameel Copilot
       names who is busy at each time it offers, or says it counted
       tentative invitations as free. It never shows a busy time as free.
+  [ ] Put a one-hour appointment in your own calendar tomorrow at 10, then
+      Schedule a meeting > Find times for tomorrow: 10:00 is not offered, and
+      the card does not say your own calendar could not be read.
   [ ] Ask "Set up a meeting with <two colleagues' first names> tomorrow":
       the card shows their addresses, and the meeting window opens with the
       people resolved (underlined), not as typed. Ask with a name that two

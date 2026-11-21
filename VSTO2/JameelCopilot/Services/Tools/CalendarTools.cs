@@ -87,6 +87,36 @@ namespace JameelCopilot.Services.Tools
             return c == '0' || (ignoreTentative && c == '1');
         }
 
+        /// <summary>
+        /// A free/busy string from calendar items, as Recipient.FreeBusy writes it: one character per slot from
+        /// <paramref name="day"/> at midnight for <paramref name="days"/> days. Where items overlap the busier one wins.
+        /// </summary>
+        public static string GridFrom(IEnumerable<CalendarEvent> events, DateTime day, int days)
+        {
+            var grid = Enumerable.Repeat('0', days * 24 * 60 / SlotMinutes).ToArray();
+            foreach (var e in events ?? Enumerable.Empty<CalendarEvent>())
+            {
+                var mark = e == null ? '0' : FreeBusyChar(e.ShowAs);
+                if (mark == '0') continue;
+                var first = Math.Max(0, (int)Math.Floor((e.Start - day.Date).TotalMinutes / SlotMinutes));
+                var last = Math.Min(grid.Length, (int)Math.Ceiling((e.End - day.Date).TotalMinutes / SlotMinutes));
+                for (var i = first; i < last; i++) if (mark > grid[i]) grid[i] = mark;
+            }
+            return new string(grid);
+        }
+
+        private static char FreeBusyChar(string showAs)
+        {
+            switch (showAs)
+            {
+                case "tentative": return '1';
+                case "busy": return '2';
+                case "out_of_office": return '3';
+                case "elsewhere": return '4';
+                default: return '0';
+            }
+        }
+
         /// <summary>Resolves "today", "this_week", "next_week", or an explicit YYYY-MM-DD date into [from, to].</summary>
         public static void ResolvePeriodRange(string period, string customDate, DateTime now, out DateTime from, out DateTime to, int durationMinutes = SlotMinutes)
         {

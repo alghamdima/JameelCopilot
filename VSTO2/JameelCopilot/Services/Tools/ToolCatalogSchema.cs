@@ -244,7 +244,7 @@ namespace JameelCopilot.Services.Tools
                 BuildToolEntry(OutlookSummarizePeriodTool.ToolName,
                     "Summarise all of a period's mail (a week, a month) in stages, without reading it into the chat: counts from Outlook, then topics and what needs a reply, written from batches of 30 emails. "
                     + "Use it for 'summarise my week', 'what happened this month' or a digest over more than a few emails, instead of searching and reading them. "
-                    + "Above 200 emails it first answers with the count and an estimate: tell the user, and call again with confirmed:true only if they agree. "
+                    + "Above 200 emails it first answers with the count and the estimated tokens: tell the user both, and call again with confirmed:true only if they agree. "
                     + "Newsletters and notices are skipped unless include_automated. Write the report from its counts and topics.",
                     new JObject(
                         new JProperty("type", "object"),

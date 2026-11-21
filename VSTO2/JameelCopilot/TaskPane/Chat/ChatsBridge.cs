@@ -83,7 +83,7 @@ namespace JameelCopilot.TaskPane.Chat
                 new JProperty("label", n.Text.Length <= 28 ? n.Text : n.Text.Substring(0, 26).TrimEnd() + "..."),
                 new JProperty("prompt", n.Text),
                 new JProperty("mode", n.Text.Contains("[") ? "fill" : "send"))));
-            chips.Add(new JObject(new JProperty("label", chips.Count == 0 ? "+ Add your own prompt" : "+ Add"), new JProperty("mode", "prompts")));
+            chips.Add(new JObject(new JProperty("label", chips.Count == 0 ? "Add your own prompt" : "Add a prompt"), new JProperty("mode", "prompts")));
             return new JObject(new JProperty("title", "My prompts"), new JProperty("chips", chips));
         }
 
