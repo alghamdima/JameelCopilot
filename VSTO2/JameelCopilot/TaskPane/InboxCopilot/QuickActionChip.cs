@@ -107,7 +107,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 new QuickActionChip { Label = "Tidy my inbox", Mode = "action", Id = TidyChipId },
                 new QuickActionChip { Label = "Prepare for my next meeting", Mode = "action", Id = PrepMeetingChipId },
             };
-            // With an email selected, "Schedule a meeting" is among its chips.
+            // With one email selected, "Schedule a meeting" is among its chips.
             if (selectionCount == 0) mailbox.Add(new QuickActionChip { Label = "New meeting", Mode = "action", Id = ScheduleChipId });
             groups.Add(new QuickActionGroup("My mailbox", mailbox.ToArray()));
 

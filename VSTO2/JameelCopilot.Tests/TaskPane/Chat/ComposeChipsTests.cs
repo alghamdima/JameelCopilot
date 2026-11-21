@@ -22,6 +22,8 @@ namespace JameelCopilot.Tests.TaskPane.Chat
             Assert.Equal(new[] { "Write my reply", "Edit what I wrote" }, groups.Select(g => (string)g["title"]));
             Assert.Equal(new[] { "Formal", "Friendly", "Short", "In Arabic", "In English" }, Labels(groups[0]));
             Assert.Equal(new[] { "Review", "Proofread", "Improve", "Shorten", "Formal", "To Arabic", "To English" }, Labels(groups[1]));
+            // No label starts with a symbol: one drawn before a word showed flipped on the page.
+            Assert.All(groups.SelectMany(g => g["chips"]), chip => Assert.True(char.IsLetter(((string)chip["label"])[0]), (string)chip["label"]));
             Assert.Equal(ComposeChips.ReviewChipId, (string)groups[1]["chips"][0]["id"]);
             Assert.Null(groups[1]["chips"][0]["primary"]);   // in a reply, writing the reply leads
             Assert.All(groups.SelectMany(g => g["chips"]), chip => Assert.Equal("action", (string)chip["mode"]));

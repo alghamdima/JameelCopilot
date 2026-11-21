@@ -1158,7 +1158,7 @@
         hasSingleSelection = !mailboxOnly && !!(ctx.selection && ctx.selection.count === 1);
 
         if (hasSel) {
-          var toggleBtn = button('ctx-pill ctx-scope-btn', mailboxOnly ? 'Back to email' : 'All mail / + Meeting');
+          var toggleBtn = button('ctx-pill ctx-scope-btn', mailboxOnly ? 'Back to email' : 'All mail and meetings');
           toggleBtn.title = mailboxOnly
             ? 'Switch back to the selected email'
             : 'Switch to whole-mailbox actions & schedule a new meeting';
@@ -1175,7 +1175,7 @@
             ? ('Selected: ' + (ctx.selection.subject || '') + (ctx.selection.from ? (' \u2014 ' + ctx.selection.from) : ''))
             : ('Selected: ' + ctx.selection.count + ' messages');
           $ctxRecipients.textContent = selText;
-          if ($input) $input.placeholder = 'Ask about this email, or click "All mail / + Meeting" above...';
+          if ($input) $input.placeholder = 'Ask about this email, or click "All mail and meetings" above...';
         } else if (hasSel && mailboxOnly) {
           $ctxRecipients.textContent = 'Scope: All mailbox & calendar (selected email ignored)';
           if ($input) $input.placeholder = 'Search all emails, or schedule a new meeting with anyone...';

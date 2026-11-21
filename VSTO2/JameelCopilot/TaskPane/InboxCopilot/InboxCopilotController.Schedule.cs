@@ -9,7 +9,7 @@ using JameelCopilot.Services.Tools;
 
 namespace JameelCopilot.TaskPane.InboxCopilot
 {
-    // The meeting setup card (Schedule a meeting, + New meeting) and the search it starts.
+    // The meeting setup card (Schedule a meeting, New meeting) and the search it starts.
     public sealed partial class InboxCopilotController
     {
         private async Task ShowScheduleSetupCardAsync()

@@ -8,7 +8,6 @@ using JameelCopilot.Services.Tools;
 using JameelCopilot.TaskPane.InboxCopilot;
 using JameelCopilot.Tests.Helpers;
 using Xunit;
-using ActionType = JameelCopilot.Services.CustomApiChatService.ActionType;
 
 namespace JameelCopilot.Tests.Services
 {
