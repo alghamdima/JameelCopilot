@@ -101,7 +101,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             var checkOpt = payload["check_optional"]?.Type == JTokenType.Boolean && (bool)payload["check_optional"];
             var ignoreTent = payload["ignore_tentative"] == null || (payload["ignore_tentative"].Type == JTokenType.Boolean && (bool)payload["ignore_tentative"]);
 
-            MeetingTimes.ResolvePeriodRange(period, customDate, DateTime.Now, out var fromDt, out var toDt);
+            MeetingTimes.ResolvePeriodRange(period, customDate, DateTime.Now, out var fromDt, out var toDt, duration);
             var dateFromIso = CalendarArgs.Local(fromDt);
             var dateToIso = CalendarArgs.Local(toDt);
             // The request is Jameel Copilot's own words (MeetingSetup); the subject and the names, which the email

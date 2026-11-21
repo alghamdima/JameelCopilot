@@ -338,6 +338,15 @@ namespace JameelCopilot.Tests.Services.Tools
             Assert.Equal(Sunday.AddDays(expectedDay).AddHours(18), to);
         }
 
+        // 16:10 with an hour's meeting: the day ends at 17:00, so nothing fits today.
+        [Fact]
+        public void Today_WithNoRoomLeftForTheMeeting_IsTheNextWorkingDay()
+        {
+            MeetingTimes.ResolvePeriodRange("today", "", Sunday.AddHours(16).AddMinutes(10), out var from, out _, 60);
+
+            Assert.Equal(Sunday.AddDays(1).AddHours(8), from);
+        }
+
         [Fact]
         public void Today_InWorkingHours_IsTheRestOfToday()
         {
@@ -370,6 +379,9 @@ namespace JameelCopilot.Tests.Services.Tools
             var wholeNextDay = await FindTimes(EveryoneFree(), to: "2030-01-08");
 
             Assert.Contains(wholeNextDay["slots"], s => ((string)s["start"]).StartsWith("2030-01-08"));
+
+            // The same day as a date alone is that whole day, not an end before the start.
+            Assert.NotEmpty((await FindTimes(EveryoneFree(), to: "2030-01-07"))["slots"]);
         }
 
         // -- what the times were checked against -------------------------------
@@ -413,6 +425,8 @@ namespace JameelCopilot.Tests.Services.Tools
 
         private static readonly RoomInfo Ho1Room = new RoomInfo { Name = "HO1 Crown", Email = "crown@example.com", Free = true };
         private static readonly RoomInfo Ho2Room = new RoomInfo { Name = "HO2 Falcon", Email = "falcon@example.com", Free = true };
+        private static readonly RoomInfo Ho1Busy = new RoomInfo { Name = "HO1 Crown", Email = "crown@example.com", Free = false };
+        private static readonly RoomInfo Ho1NotRead = new RoomInfo { Name = "HO1 Crown", Email = "crown@example.com", Free = null };
 
         private static CalendarWithRooms FreeWithRooms(Func<DateTime, IReadOnlyList<RoomInfo>> roomsAt) => new CalendarWithRooms
         {
@@ -424,13 +438,24 @@ namespace JameelCopilot.Tests.Services.Tools
         [Fact]
         public async Task FindTimes_WithNoRoomFreeInTheBuilding_KeepsTheEarliestTimes_AndSaysSo()
         {
-            var result = await FindTimes(FreeWithRooms(_ => new[] { Ho2Room }), ",\"required_room_building\":\"HO1\"");
+            var result = await FindTimes(FreeWithRooms(_ => new[] { Ho2Room, Ho1Busy }), ",\"required_room_building\":\"HO1\"");
 
             var starts = result["slots"].Select(s => (string)s["start"]).ToList();
             Assert.True(starts.Count >= 3, string.Join(",", starts));
             Assert.Equal("2030-01-07T09:00", starts[0]);
             Assert.Equal("HO1", (string)result["no_free_room_in_building"]);
             Assert.Equal("falcon@example.com", (string)result["slots"][0]["free_rooms"][0]["email"]);
+        }
+
+        // A room whose calendar could not be read is not a busy one: the result says the rooms were not read, not that none is free.
+        [Fact]
+        public async Task FindTimes_WithTheBuildingsRoomsNotRead_SaysThat_NotThatNoneIsFree()
+        {
+            var result = await FindTimes(FreeWithRooms(_ => new[] { Ho2Room, Ho1NotRead }), ",\"required_room_building\":\"HO1\"");
+
+            Assert.Equal("HO1", (string)result["room_calendars_not_read"]);
+            Assert.Null(result["no_free_room_in_building"]);
+            Assert.NotEmpty(result["slots"]);
         }
 
         [Fact]
@@ -470,6 +495,29 @@ namespace JameelCopilot.Tests.Services.Tools
 
             Assert.Equal(new[] { named }, result["slots"][0]["busy_attendees"].Select(b => (string)b));
             Assert.Contains("busy", (string)result["status"]);
+        }
+
+        // A calendar that could not be read is not a free one: the proposal names it.
+        [Fact]
+        public async Task ProposeMeeting_NamesTheCalendarsItCouldNotRead()
+        {
+            var onlyMine = new Calendar { FreeBusy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["me"] = Grid() } };
+
+            var result = await Propose(onlyMine, "10:00");
+
+            Assert.Equal(new[] { "req@example.com" }, result["calendars_not_read"].Select(c => (string)c));
+            Assert.Contains("could not be read", (string)result["status"]);
+            Assert.Null((await Propose(BusyAtTen("req"), "11:00"))["calendars_not_read"]);
+        }
+
+        // A time free for everyone that runs over the break is still a free time: nobody is called busy.
+        [Fact]
+        public async Task ProposeMeeting_AFreeTimeOverTheBreak_IsNotNobodyFree()
+        {
+            var result = await Propose(BusyAtTen("req"), "12:00", "10:00");
+
+            Assert.Equal(new[] { "2030-01-07T12:00" }, result["slots"].Select(s => (string)s["start"]));
+            Assert.DoesNotContain("busy", (string)result["status"]);
         }
 
         [Fact]

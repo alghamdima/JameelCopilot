@@ -70,6 +70,20 @@ namespace JameelCopilot.Tests.Services
             Assert.DoesNotContain("Schedule meeting \\\"", pane);
             Assert.Contains("MeetingSetup.Request(", pane);
             Assert.Contains("QuickActionChip.ScheduleChipId, MeetingSetup.Data(subject, req, opt));", pane);
+            // Its confirmation is not a reply to the selected email: no Open reply under it.
+            Assert.Contains("&& chipId != QuickActionChip.ScheduleChipId", pane);
+        }
+
+        // A time someone is busy at never looks free on the card: its button and the copied text say who.
+        [Fact]
+        public void TheCard_SaysWhoIsBusyAtATime()
+        {
+            var page = System.IO.File.ReadAllText(RepoFiles.Find("VSTO2", "JameelCopilot", "WebUI", "chat.js"));
+
+            Assert.Contains("slot.busy_attendees", page);
+            Assert.Contains("slotLabel(slot) + busyNote(slot));", page);
+            Assert.Contains("lines.push('- ' + slotLabel(slot) + busyNote(slot));", page);
+            Assert.Contains("'No time is free for everyone. '", page);
         }
     }
 }

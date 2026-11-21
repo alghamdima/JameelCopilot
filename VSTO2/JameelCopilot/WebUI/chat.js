@@ -445,6 +445,12 @@
     return DAYS[s.getDay()] + ' ' + s.getDate() + ' ' + MONTHS[s.getMonth()] + '  ' + hm(s) + ' - ' + hm(e);
   }
 
+  // Who is busy at a proposed time, as the host checked it: "" when the time is free for everyone.
+  function busyNote(slot) {
+    var busy = Array.isArray(slot.busy_attendees) ? slot.busy_attendees.filter(function(b) { return typeof b === 'string' && b; }) : [];
+    return busy.length ? ' (busy: ' + busy.join(', ') + ')' : '';
+  }
+
   // A meeting Jameel Copilot proposes: the user picks a location/room and a time, and Outlook's meeting window opens.
   function buildMeetingProposal(callId, p) {
     var node = elt('div', 'msg msg-assistant msg-draft msg-meeting');
@@ -493,12 +499,13 @@
       body.appendChild(agenda);
     }
     var pickRow = elt('div', 'meeting-pick-row');
-    pickRow.appendChild(elt('div', 'meeting-pick', 'Pick a time to open the meeting request:'));
+    var someoneBusy = p.slots.some(function(slot) { return busyNote(slot) !== ''; });
+    pickRow.appendChild(elt('div', 'meeting-pick', (someoneBusy ? 'No time is free for everyone. ' : '') + 'Pick a time to open the meeting request:'));
     var copyTimes = button('btn btn-small btn-ghost', 'Copy times');
     copyTimes.title = 'Copy proposed times as text to share in a reply';
     copyTimes.addEventListener('click', function() {
-      var lines = ['Available times' + (p.subject ? ' for ' + p.subject : '') + ':'];
-      p.slots.forEach(function(slot) { lines.push('- ' + slotLabel(slot)); });
+      var lines = [(someoneBusy ? 'Proposed times' : 'Available times') + (p.subject ? ' for ' + p.subject : '') + ':'];
+      p.slots.forEach(function(slot) { lines.push('- ' + slotLabel(slot) + busyNote(slot)); });
       postToHost({ type: 'copy', payload: { text: lines.join('\n') } });
       copyTimes.textContent = 'Copied';
       setTimeout(function() { copyTimes.textContent = 'Copy times'; }, 1500);
@@ -508,7 +515,7 @@
     var foot = elt('div', 'draft-foot');
     var slotButtons = [];
     p.slots.forEach(function(slot, i) {
-      var b = button('btn btn-small' + (i === 0 ? ' btn-primary' : ''), slotLabel(slot));
+      var b = button('btn btn-small' + (i === 0 ? ' btn-primary' : ''), slotLabel(slot) + busyNote(slot));
       b.addEventListener('click', function() {
         var payload = { call: callId, slot: i };
         if (roomSelect) payload.room_index = parseInt(roomSelect.value, 10);

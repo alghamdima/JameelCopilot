@@ -301,7 +301,7 @@ namespace JameelCopilot.Services.Tools
                     + "Defaults: 60 minutes, the next 7 days, 09:00-17:00 without the 12:30-13:30 break, sun-thu. "
                     + "CC people go in optional_attendees; set check_optional_availability=true only when the user wants their calendars checked. "
                     + "Ask one short question first when the attendees are unknown (no email selected), when the email has CC recipients and the user has not said whether to check their calendars, or when room or Teams is not said. "
-                    + "Each slot lists free_rooms (preferred building first) and busy_attendees on a partial overlap; tell the user about anyone in calendars_not_read, and when the result says tentative_ignored (a tentative invitation was counted as free), own_calendar_not_read or no_free_room_in_building.",
+                    + "Each slot lists free_rooms (preferred building first) and busy_attendees on a partial overlap; tell the user about anyone in calendars_not_read, and when the result says tentative_ignored (a tentative invitation was counted as free), own_calendar_not_read, no_free_room_in_building or room_calendars_not_read.",
                     new JObject(
                         new JProperty("type", "object"),
                         new JProperty("properties", new JObject(
@@ -309,7 +309,7 @@ namespace JameelCopilot.Services.Tools
                             new JProperty("optional_attendees", new JObject(new JProperty("type","array"), new JProperty("items", new JObject(new JProperty("type","string"))), new JProperty("description", "CC attendees' addresses, without the user."))),
                             new JProperty("check_optional_availability", new JObject(new JProperty("type","boolean"), new JProperty("description", "Default false."))),
                             new JProperty("ignore_tentative", new JObject(new JProperty("type","boolean"), new JProperty("description", "Treat tentative invitations as free; default false."))),
-                            new JProperty("required_room_building", new JObject(new JProperty("type","string"), new JProperty("description", "'HO1' or 'HO2': only times with a free room there."))),
+                            new JProperty("required_room_building", new JObject(new JProperty("type","string"), new JProperty("description", "'HO1' or 'HO2': times with a free room there; when none has one, the result says so."))),
                             new JProperty("duration_minutes", new JObject(new JProperty("type","integer"), new JProperty("minimum",15), new JProperty("maximum",480), new JProperty("description", "Default 60."))),
                             new JProperty("date_from", new JObject(new JProperty("type","string"))),
                             new JProperty("date_to", new JObject(new JProperty("type","string"))),

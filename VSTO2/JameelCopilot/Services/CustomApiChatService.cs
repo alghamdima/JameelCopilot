@@ -110,7 +110,9 @@ namespace JameelCopilot.Services
                 var messages = ChatCompletionsWire.ToMessages(
                     SystemPromptBuilder.Build(context.UseTools && !context.Structured, context.SystemInstructions, context.Context, DateTimeOffset.Now, context.Memory, context.Structured),
                     context.History);
-                if (context.UseTools && !context.Structured && string.IsNullOrWhiteSpace(context.Memory) && messages.Count > 2)
+                // The language the pane gave (a chip's turn) always holds; one read off the message, only with no memory note that may set it.
+                if (context.UseTools && !context.Structured && messages.Count > 2
+                    && (context.ReplyLanguage != null || string.IsNullOrWhiteSpace(context.Memory)))
                 {
                     var latestLang = context.ReplyLanguage ?? DetectPromptLanguage(userMessage);
                     if (latestLang != null && (userMessage ?? "").IndexOf("Translate ", StringComparison.OrdinalIgnoreCase) < 0)

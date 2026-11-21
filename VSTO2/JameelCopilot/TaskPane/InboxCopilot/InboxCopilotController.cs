@@ -494,6 +494,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             var canReply = false;
             if (result.StopReason == StopReason.Completed && finalText.Length > 0 && !_mailboxOnlyMode
                 && chipId != QuickActionChip.SummarizeChipId && chipId != QuickActionChip.AttachmentChipId && chipId != QuickActionChip.PrepMeetingChipId
+                && chipId != QuickActionChip.ScheduleChipId   // a meeting's confirmation is not a reply to the email
                 && IsDraftLikeAnswer(userText, finalText, isTranslateChip))
             {
                 MessageDetail selMsg = aboutMessage;

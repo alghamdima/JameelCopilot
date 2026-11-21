@@ -185,6 +185,12 @@ namespace JameelCopilot.Tests.Services
             await Ask(new ConversationContext { SystemInstructions = "S", History = history, ReplyLanguage = "Arabic" });
 
             Assert.Contains("Reply strictly in Arabic", (string)Body()["messages"][0]["content"]);
+
+            // With a memory note too: the language the pane gave still holds.
+            _http.QueueSse(HttpStatusCode.OK, Sse(Text("ok")));
+            await Ask(new ConversationContext { SystemInstructions = "S", History = history, ReplyLanguage = "Arabic", Memory = "I work in Finance." });
+
+            Assert.Contains("Reply strictly in Arabic", (string)Body(1)["messages"][0]["content"]);
         }
 
         // -- the request ------------------------------------------------------
