@@ -358,7 +358,8 @@ namespace JameelCopilot.TaskPane.InboxCopilot
         }
 
         // chipId: a chip the pane runs as a turn (QuickActionChip.TryGetPromptChip); null for what the user typed.
-        private async Task StartTurnAsync(string userText, string displayOverride = null, string chipId = null)
+        // data: more for Context, as data (what a card's fields held), never part of the request.
+        private async Task StartTurnAsync(string userText, string displayOverride = null, string chipId = null, string data = null)
         {
             TraceLog.Write(">> StartTurnAsync inFlight=" + _turn.InFlight + " ready=" + _isReady, "InboxCopilot");
             if (string.IsNullOrWhiteSpace(userText) || !_isReady || !_turn.TryBegin())
@@ -389,7 +390,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                     ? await TranslateSelectedAsync(fastMsg, sink, ct)
                     : (isSummarizeChip || isAttachmentChip) && fastMsg != null
                         ? await SummarizeSelectedAsync(fastMsg, isAttachmentChip, initialSnapshot, sink, ct)
-                        : await AskMailboxAsync(userText, shownUserText, chipId, initialSnapshot, sink, ct);
+                        : await AskMailboxAsync(userText, shownUserText, chipId, initialSnapshot, sink, ct, data);
                 await FinalizeTurnAsync(assistantId, result, userText, chipId, fastMsg);
             }
             catch (OperationCanceledException)
@@ -450,7 +451,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
         }
 
         // A chat turn over the mailbox: the pane's texts, what is selected, the history and the tools.
-        private async Task<TurnResult> AskMailboxAsync(string userText, string shownUserText, string chipId, IReadOnlyList<JObject> initialSnapshot, WebViewSink sink, CancellationToken ct)
+        private async Task<TurnResult> AskMailboxAsync(string userText, string shownUserText, string chipId, IReadOnlyList<JObject> initialSnapshot, WebViewSink sink, CancellationToken ct, string data = null)
         {
             // Off the UI thread so the WebView2 UI never freezes while reading Outlook COM.
             var contextString = await Task.Run(() => BuildContextForCurrentState(), ct);
@@ -458,7 +459,9 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             {
                 // One pane answers questions and writes reports: both texts, every turn.
                 SystemInstructions = SystemPromptBuilder.Pane("inbox") + "\n\n" + SystemPromptBuilder.Pane("reports"),
-                Context = contextString,
+                Context = string.IsNullOrEmpty(data) ? contextString : contextString + "\n\n" + data,
+                // A chip's request is Jameel Copilot's English: the answer is in the language the user writes in.
+                ReplyLanguage = chipId != null ? StructuredAnswers.ReplyLanguage(initialSnapshot, null) : null,
                 History = new System.Collections.Generic.List<JObject>(initialSnapshot),
                 IncludeWriteTools = Config.WriteToolsEnabled,
                 Temperature = _prefs.Temperature,

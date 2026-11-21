@@ -171,6 +171,22 @@ namespace JameelCopilot.Tests.Services
             Assert.DoesNotContain(HistoryCompactor.Marker, _http.RequestBodies[3]);
         }
 
+        // A chip's request is Jameel Copilot's English; the pane gives the language the user writes in, and the answer follows it.
+        [Fact]
+        public async Task AChipTurn_AnswersInTheLanguageThePaneGives()
+        {
+            var history = new List<JObject>
+            {
+                new JObject(new JProperty("type", "message"), new JProperty("role", "user"), new JProperty("content", "مرحبا")),
+                new JObject(new JProperty("type", "message"), new JProperty("role", "assistant"), new JProperty("content", "أهلا")),
+            };
+            _http.QueueSse(HttpStatusCode.OK, Sse(Text("ok")));
+
+            await Ask(new ConversationContext { SystemInstructions = "S", History = history, ReplyLanguage = "Arabic" });
+
+            Assert.Contains("Reply strictly in Arabic", (string)Body()["messages"][0]["content"]);
+        }
+
         // -- the request ------------------------------------------------------
 
         [Fact]
@@ -678,10 +694,13 @@ namespace JameelCopilot.Tests.Services
             _http.QueueRaw(HttpStatusCode.OK, new StreamContent(stalling));
             var context = new ConversationContext();
 
-            using (var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300)))
+            using (var cts = new CancellationTokenSource())
             {
                 // On a pool thread, so a read that blocks its thread can't hang the test.
                 var turn = Task.Run(() => Ask(context, cts.Token));
+                // Stop once the first text has arrived, not after a fixed wait: on a slow run a timer fired before it.
+                for (var waited = 0; _sink.StreamedText.Length == 0 && !turn.IsCompleted && waited < 10000; waited += 20) await Task.Delay(20);
+                cts.Cancel();
                 var finished = await Task.WhenAny(turn, Task.Delay(TimeSpan.FromSeconds(10)));
 
                 Assert.Same(turn, finished);

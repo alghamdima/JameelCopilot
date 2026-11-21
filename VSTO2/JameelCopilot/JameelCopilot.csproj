@@ -351,6 +351,7 @@
     <Compile Include="Services\WaitingReplies.cs" />
     <Compile Include="Services\StructuredAnswers.cs" />
     <Compile Include="Services\PeriodSummary.cs" />
+    <Compile Include="Services\MeetingSetup.cs" />
     <Compile Include="Services\ResponseStyles.cs" />
     <Compile Include="Services\SystemPromptBuilder.cs" />
     <Compile Include="Services\OutlookToolHost.cs" />

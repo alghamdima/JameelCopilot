@@ -479,6 +479,14 @@ rollout. Each line should be true.
       repeating meeting, and one occurrence of a repeating meeting moved to
       another time today: it shows once, at its new time). Schedule a meeting on an email shows times; a
       time opens Outlook's meeting window, filled in, and nothing is sent.
+  [ ] On Thursday after 16:30, or on Friday, Schedule a meeting > Today >
+      Find times: the times offered are on Sunday, not an empty answer.
+  [ ] Chat in Arabic, then use Schedule a meeting > Find times: the answer
+      is in Arabic. After restarting Outlook the saved chat shows the line
+      Schedule "<subject>" (...), not an English instruction.
+  [ ] Ask for a meeting with a colleague whose week is full: Jameel Copilot
+      names who is busy at each time it offers, or says it counted
+      tentative invitations as free. It never shows a busy time as free.
   [ ] Ask "Set up a meeting with <two colleagues' first names> tomorrow":
       the card shows their addresses, and the meeting window opens with the
       people resolved (underlined), not as typed. Ask with a name that two

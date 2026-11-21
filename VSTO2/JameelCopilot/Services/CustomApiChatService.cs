@@ -112,7 +112,7 @@ namespace JameelCopilot.Services
                     context.History);
                 if (context.UseTools && !context.Structured && string.IsNullOrWhiteSpace(context.Memory) && messages.Count > 2)
                 {
-                    var latestLang = DetectPromptLanguage(userMessage);
+                    var latestLang = context.ReplyLanguage ?? DetectPromptLanguage(userMessage);
                     if (latestLang != null && (userMessage ?? "").IndexOf("Translate ", StringComparison.OrdinalIgnoreCase) < 0)
                     {
                         var sysToken = messages[0] as JObject;

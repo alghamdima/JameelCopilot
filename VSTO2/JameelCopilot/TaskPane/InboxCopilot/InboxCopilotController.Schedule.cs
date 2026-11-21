@@ -104,21 +104,12 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             MeetingTimes.ResolvePeriodRange(period, customDate, DateTime.Now, out var fromDt, out var toDt);
             var dateFromIso = CalendarArgs.Local(fromDt);
             var dateToIso = CalendarArgs.Local(toDt);
-            var bldParam = (location == "HO1" || location == "HO2") ? (", required_room_building=\"" + location + "\"") : "";
-            var optText = opt.Count > 0
-                ? (" Optional (CC): " + string.Join(", ", opt) + " (check_optional_availability=" + (checkOpt ? "true" : "false") + ").")
-                : " No optional attendees.";
-            var prompt = "Schedule meeting \"" + subject + "\" for " + duration + " minutes between " + dateFromIso + " and " + dateToIso + ". " +
-                         "Required attendees: " + string.Join(", ", req) + "." + optText + " " +
-                         "Location preference: " + (location == "Teams" ? "Microsoft Teams Meeting" : ("verified free room in " + location)) + ". " +
-                         "All scheduling options are already confirmed by the user - do NOT ask any follow-up questions: " +
-                         "immediately call outlook_resolve_people, then call outlook_find_meeting_times with duration_minutes=" + duration +
-                         ", date_from=\"" + dateFromIso + "\", date_to=\"" + dateToIso + "\", check_optional_availability=" + (checkOpt ? "true" : "false") +
-                         ", ignore_tentative=" + (ignoreTent ? "true" : "false") + bldParam +
-                         ", and then call jc_propose_meeting with only verified free rooms for the chosen slots (or \"Microsoft Teams Meeting\") and a structured agenda (Goal / Key points / Decisions needed).";
-            var periodLabel = period == "today" ? "Today" : period == "next_week" ? "Next week" : period == "custom" ? customDate : "This week";
-            var displaySummary = "Schedule \"" + subject + "\" (" + duration + " min, " + periodLabel + ", " + (location == "Teams" ? "Microsoft Teams" : (location + " Room")) + ")";
-            await StartTurnAsync(prompt, displaySummary);
+            // The request is Jameel Copilot's own words (MeetingSetup); the subject and the names, which the email
+            // filled in, go under Context as data. The turn is a chip's: saved as the shown line, answered in the user's language.
+            var request = MeetingSetup.Request(duration, dateFromIso, dateToIso, checkOpt, ignoreTent, location,
+                StructuredAnswers.ReplyLanguage(_store.Snapshot(), null));
+            await StartTurnAsync(request, MeetingSetup.Shown(subject, duration, period, customDate, location),
+                QuickActionChip.ScheduleChipId, MeetingSetup.Data(subject, req, opt));
         }
     }
 }

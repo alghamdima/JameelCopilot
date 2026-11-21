@@ -229,6 +229,17 @@ tools" component, and the .NET SDK. Office is not needed to build or test.
   `RulesBridge`), never from what the page sends. A rule only moves mail to
   a folder Jameel Copilot listed (not Deleted Items or Junk) or sets a category:
   `LiveOutlookSurface.CreateRule` has no other action, and a test holds it.
+- The meeting setup card's search is a chip turn through `MeetingSetup`:
+  the request is Jameel Copilot's words, and the subject and names (which
+  the selected email filled in) go under Context as data, one line each.
+  A chip's request is English, so the pane gives the user's language
+  (`ConversationContext.ReplyLanguage`) and the answer follows it.
+- A scheduling result says what its times were not checked against, and the
+  model tells the user: `tentative_ignored`, `own_calendar_not_read`,
+  `no_free_room_in_building`, and `busy_attendees` on a time that is not
+  free for everyone. `jc_propose_meeting` checks every time it is given,
+  one time too. `MeetingTimes` keeps the period's end, and "today" with no
+  working hours left is the next working day (sun-thu).
 - People for a meeting are resolved first (`outlook_resolve_people`, which
   is Outlook's own name check): a bare first name reaches nobody and no
   calendar is read for it. Rooms come from the address book's room list

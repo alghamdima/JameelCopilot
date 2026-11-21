@@ -28,5 +28,11 @@ namespace JameelCopilot.Services.Chat
 
         /// <summary>The answer is JSON for Jameel Copilot's screen (the structured core); set with UseTools false.</summary>
         public bool Structured { get; set; }
+
+        /// <summary>
+        /// The language to answer in when the request is not the user's own words (a chip's);
+        /// null: the language of the request itself.
+        /// </summary>
+        public string ReplyLanguage { get; set; }
     }
 }
