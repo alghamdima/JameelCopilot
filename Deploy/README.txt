@@ -475,7 +475,7 @@ rollout. Each line should be true.
   [ ] Select an email with a long quoted thread and ask "Summarize this thread":
       the earlier messages are in the summary. Ask about an email with a tracking
       link: the answer still names the document a SharePoint link points to.
-  [ ] Today's agenda lists today's meetings with the right times (check one
+  [ ] Ask "What are my meetings today?": the answer lists them with the right times (check one
       repeating meeting, and one occurrence of a repeating meeting moved to
       another time today: it shows once, at its new time). Schedule a meeting on an email shows times; a
       time opens Outlook's meeting window, filled in, and nothing is sent.

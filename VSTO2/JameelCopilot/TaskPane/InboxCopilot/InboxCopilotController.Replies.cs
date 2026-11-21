@@ -46,7 +46,6 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             public MessageDetail Message;
             public string Text;
             public bool FollowUp;   // to the user's own sent email, which nobody answered
-            public string Intent;
         }
 
         /// <summary>
@@ -54,7 +53,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
         /// a card was written for) and shows it as a draft card. Nothing is
         /// created in Outlook until the user presses Open reply.
         /// </summary>
-        private async Task RunReplyDraftAsync(MessageDetail message, bool followUp = false, string replyIntent = null)
+        private async Task RunReplyDraftAsync(MessageDetail message, bool followUp = false)
         {
             if (_turn.InFlight || !_isReady || _surface == null) return;
             if (message == null)
@@ -69,11 +68,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
 
             if (!_turn.TryBegin()) return;   // a second click while Outlook was read
             var id = "draft_" + (++_nextMessageId);
-            var draftTitle = followUp ? "Follow-up draft"
-                : replyIntent == "approve" ? "Approval reply draft"
-                : replyIntent == "clarify" ? "Clarification reply draft"
-                : replyIntent == "decline" ? "Polite decline draft"
-                : "Reply draft";
+            var draftTitle = followUp ? "Follow-up draft" : "Reply draft";
             await _turn.ComposerOffAsync();
             await RunScript("jameelcopilot.beginDraft(" + JsString(id) + ", " + JsString(draftTitle) + ");");
 
@@ -85,7 +80,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                 await Task.Run(() => _surface.GetOwner(out ownerName, out ownerEmail), _turn.Token);
                 var compose = followUp ? ComposePrompt.FollowUpTo(message, ownerName, ownerEmail) : ComposePrompt.ReplyTo(message, ownerName, ownerEmail);
                 var ctx = CustomApiChatService.NewActionContext(action);
-                ctx.SystemInstructions = followUp ? ComposePrompt.FollowUpInstructions : ComposePrompt.Instructions(action, compose, replyIntent);
+                ctx.SystemInstructions = followUp ? ComposePrompt.FollowUpInstructions : ComposePrompt.Instructions(action, compose);
                 ctx.Context = ComposePrompt.Context(compose, includeDraft: false, ownEarlier: followUp);
                 ctx.Temperature = _prefs.Temperature;
                 ctx.Memory = _chats.Memory;
@@ -100,7 +95,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                     return;
                 }
 
-                _drafts[id] = new ReplyDraft { Message = message, Text = text, FollowUp = followUp, Intent = replyIntent };
+                _drafts[id] = new ReplyDraft { Message = message, Text = text, FollowUp = followUp };
                 KeepCard(followUp ? "Draft a follow-up to my unanswered email." : "Draft a reply to the selected email.", text);
                 await RunScript(ComposeChips.FinalizeScript(id, followUp ? ComposeChips.FollowUpButtons() : ComposeChips.ReplyWindowButtons(), "not in an email yet",
                     "Text in [brackets] is for you to fill in. No signature is written: Outlook adds yours.", false));
@@ -142,7 +137,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                     _ = RunScript(ComposeChips.MarkScript(id, opened, "opened in a reply window", "could not open the reply; copy the text instead"));
                     break;
                 case "regenerate":
-                    _ = RunReplyDraftAsync(draft.Message, draft.FollowUp, draft.Intent);
+                    _ = RunReplyDraftAsync(draft.Message, draft.FollowUp);
                     break;
                 case "discard":
                     _drafts.Remove(id);

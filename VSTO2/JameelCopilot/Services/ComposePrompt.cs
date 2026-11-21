@@ -35,30 +35,14 @@ namespace JameelCopilot.Services
         }
 
         /// <summary>The action's instructions for this window. They never hold mail text.</summary>
-        public static string Instructions(ActionType action, ComposeStateResult state, string replyIntent = null)
+        public static string Instructions(ActionType action, ComposeStateResult state)
         {
             if (!WritesReply(action, state)) return CustomApiChatService.GetSystemPrompt(action);
-            var intentDirective = ReplyIntentDirective(replyIntent);
             return "The user has not written anything yet. Write the user's reply to the message under Context, " + Manner(action) + ". " +
-                   (string.IsNullOrEmpty(intentDirective) ? "Answer what the message asks of the user. " : intentDirective + " ") +
+                   "Answer what the message asks of the user. " +
                    "Do not invent facts, decisions, dates, numbers or commitments the user has not given: " +
                    "where the reply needs one, leave a short placeholder in square brackets, such as [date], for the user to fill in. " +
                    "Do not add a sign-off, closing line (such as 'Thanks,' or 'Regards,'), or the user's name at the end: Outlook adds their signature.";
-        }
-
-        private static string ReplyIntentDirective(string intent)
-        {
-            switch ((intent ?? "").ToLowerInvariant())
-            {
-                case "approve":
-                    return "Confirm approval / agreement clearly and politely, acknowledge the key point, and note any next step (using [placeholder] only where a missing date or detail is required).";
-                case "clarify":
-                    return "Ask brief, polite clarifying questions about any missing details, scope, timeline, or open points in the message before committing.";
-                case "decline":
-                    return "Politely and respectfully decline or push back on the request, leaving a brief [reason / alternative] placeholder if needed while keeping warm professional rapport.";
-                default:
-                    return "";
-            }
         }
 
         private static string Manner(ActionType action)
@@ -68,7 +52,6 @@ namespace JameelCopilot.Services
                 case ActionType.Formal: return "in a formal business tone";
                 case ActionType.Friendly: return "in a warm, friendly tone that stays professional";
                 case ActionType.Shorten: return "kept brief: two or three sentences";
-                case ActionType.Lengthen: return "detailed and complete";
                 case ActionType.Arabic: return "in Arabic, in a clear, professional tone";
                 case ActionType.English: return "in English, in a clear, professional tone";
                 default: return "in a clear, professional tone";

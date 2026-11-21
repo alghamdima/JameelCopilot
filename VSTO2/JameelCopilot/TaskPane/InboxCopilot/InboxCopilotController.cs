@@ -310,33 +310,13 @@ namespace JameelCopilot.TaskPane.InboxCopilot
 
                 var effectiveSelCount = _mailboxOnlyMode ? 0 : (sel?.Count ?? 0);
                 var chips = QuickActionChip.ToJson(QuickActionChip.Groups(effectiveSelCount));
-                if (effectiveSelCount == 0 && chips.Count > 0 && chips[0] is JObject mailboxGroup && mailboxGroup["chips"] is JArray mChips)
-                {
-                    var newMeetingChip = new JObject(
-                        new JProperty("label", "+ New meeting"),
-                        new JProperty("mode", "action"),
-                        new JProperty("id", QuickActionChip.ScheduleChipId));
-                    mChips.Insert(Math.Min(1, mChips.Count), newMeetingChip);
-                }
-                else if (effectiveSelCount == 1 && hasSelection && chips.Count > 0 && chips[0] is JObject emailGroup && emailGroup["chips"] is JArray eChips)
+                if (effectiveSelCount == 1 && hasSelection && chips.Count > 0 && chips[0] is JObject emailGroup && emailGroup["chips"] is JArray eChips)
                 {
                     var firstMsg = sel.Messages[0];
                     if (firstMsg.Attachments != null && firstMsg.Attachments.Count > 0)
                     {
                         eChips.Insert(Math.Min(2, eChips.Count), QuickActionChip.AttachmentChip());
                     }
-                    eChips.Insert(Math.Min(1, eChips.Count), new JObject(
-                        new JProperty("label", "\u2713 Approve"),
-                        new JProperty("mode", "action"),
-                        new JProperty("id", "reply_approve")));
-                    eChips.Insert(Math.Min(2, eChips.Count), new JObject(
-                        new JProperty("label", "? Clarify"),
-                        new JProperty("mode", "action"),
-                        new JProperty("id", "reply_clarify")));
-                    eChips.Insert(Math.Min(3, eChips.Count), new JObject(
-                        new JProperty("label", "Polite decline"),
-                        new JProperty("mode", "action"),
-                        new JProperty("id", "reply_decline")));
                 }
                 chips.Add(_chats.PromptsGroup());
                 _ = RunScript("jameelcopilot.setQuickActions(" + chips.ToString(Newtonsoft.Json.Formatting.None) + ");");
@@ -521,9 +501,6 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             switch (chipId)
             {
                 case QuickActionChip.ReplyChipId: _ = RunReplyDraftAsync(null); break;
-                case "reply_approve": _ = RunReplyDraftAsync(null, followUp: false, replyIntent: "approve"); break;
-                case "reply_clarify": _ = RunReplyDraftAsync(null, followUp: false, replyIntent: "clarify"); break;
-                case "reply_decline": _ = RunReplyDraftAsync(null, followUp: false, replyIntent: "decline"); break;
                 case QuickActionChip.ScheduleChipId: _ = ShowScheduleSetupCardAsync(); break;
                 case QuickActionChip.PrioritizeChipId: _ = RunPrioritizeAsync(); break;
                 case QuickActionChip.TidyChipId: _ = RunTidyAsync(); break;

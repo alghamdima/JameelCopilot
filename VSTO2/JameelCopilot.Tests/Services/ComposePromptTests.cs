@@ -43,7 +43,6 @@ namespace JameelCopilot.Tests.Services
         [InlineData(ActionType.Proofread)]
         [InlineData(ActionType.Revise)]
         [InlineData(ActionType.Shorten)]
-        [InlineData(ActionType.Lengthen)]
         [InlineData(ActionType.Formal)]
         [InlineData(ActionType.Friendly)]
         [InlineData(ActionType.Custom)]
@@ -68,7 +67,6 @@ namespace JameelCopilot.Tests.Services
         [InlineData(ActionType.Formal, "in a formal business tone")]
         [InlineData(ActionType.Friendly, "in a warm, friendly tone that stays professional")]
         [InlineData(ActionType.Shorten, "kept brief: two or three sentences")]
-        [InlineData(ActionType.Lengthen, "detailed and complete")]
         [InlineData(ActionType.Proofread, "in a clear, professional tone")]
         [InlineData(ActionType.Revise, "in a clear, professional tone")]
         public void NothingTyped_InAReply_TheReplyTakesTheActionsManner(ActionType action, string manner)

@@ -28,7 +28,7 @@ One Jameel Copilot pane, the same page in the Inbox and in a compose window.
   "Draft a reply" shows the reply as a card; Open reply puts it in Outlook's
   own reply window, above the signature.
 - **In a compose window**: chips that write the reply (Formal, Friendly,
-  Short, Detailed, In Arabic, In English) or edit what the user wrote
+  Short, In Arabic, In English) or edit what the user wrote
   (including To Arabic and To English), and a Draft button that
   writes from typed instructions. Every result is a draft card: Insert,
   Replace my text, Regenerate, Discard. Jameel Copilot writes as the user, answers the
@@ -44,7 +44,7 @@ One Jameel Copilot pane, the same page in the Inbox and in a compose window.
   Outlook task, made when the user presses it).
 - **Waiting for a reply**: emails the user sent that nobody answered and
   that asked for something; Follow up writes a follow-up card.
-- **Calendar**: Today's agenda, Prepare for my next meeting, and Schedule a
+- **Calendar**: Prepare for my next meeting, and Schedule a
   meeting (common free times; a click opens Outlook's meeting window). Names
   the user types are looked up in the address book, and meeting rooms are
   listed with whether they are free.

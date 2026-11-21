@@ -99,15 +99,17 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                     Send("Triage", "Triage the selected messages: which need action, which can be archived, which can be marked read?")));
             }
 
-            groups.Add(new QuickActionGroup("My mailbox",
+            var mailbox = new List<QuickActionChip>
+            {
                 new QuickActionChip { Label = "Start my day", Mode = "action", Id = DayChipId, Primary = selectionCount == 0 },
                 new QuickActionChip { Label = "Prioritize my inbox", Mode = "action", Id = PrioritizeChipId },
                 new QuickActionChip { Label = "Waiting for a reply", Mode = "action", Id = WaitingChipId },
                 new QuickActionChip { Label = "Tidy my inbox", Mode = "action", Id = TidyChipId },
-                Send("Unread", "Summarize all my unread messages. Group by sender or topic. Be concise."),
-                Send("Today", "Show me everything I received today, grouped by sender. Highlight anything that looks urgent."),
-                Send("Today's agenda", "List my meetings today in order from my calendar: time, subject, who, where. Point out clashes and gaps longer than an hour."),
-                new QuickActionChip { Label = "Prepare for my next meeting", Mode = "action", Id = PrepMeetingChipId }));
+                new QuickActionChip { Label = "Prepare for my next meeting", Mode = "action", Id = PrepMeetingChipId },
+            };
+            // With an email selected, "Schedule a meeting" is among its chips.
+            if (selectionCount == 0) mailbox.Add(new QuickActionChip { Label = "New meeting", Mode = "action", Id = ScheduleChipId });
+            groups.Add(new QuickActionGroup("My mailbox", mailbox.ToArray()));
 
             groups.Add(new QuickActionGroup("Reports",
                 Report("Week digest", "Summarize what came into my Inbox over the past 7 days. Group by sender or topic. Highlight urgent items and emails I'm directly addressed in."),

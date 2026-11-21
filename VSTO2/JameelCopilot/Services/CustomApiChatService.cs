@@ -30,7 +30,6 @@ namespace JameelCopilot.Services
             Revise,
             Draft,
             Shorten,
-            Lengthen,
             Formal,
             Friendly,
             Custom,
@@ -576,8 +575,6 @@ namespace JameelCopilot.Services
                     return "You are a professional email writer. Write a clear, professional email based on the instructions. If replying to an email thread, write only your reply - do not include the previous messages. Return only the email text you are composing.";
                 case ActionType.Shorten:
                     return "You are a professional editor. Condense this email to be more concise while keeping essential information. Return only the shortened email text.";
-                case ActionType.Lengthen:
-                    return "You are a professional writer. Expand this email with more detail while maintaining professionalism. Return only the expanded email text.";
                 case ActionType.Formal:
                     return "You are a professional editor. Rewrite this email in a more formal tone suitable for business. Return only the rewritten email text.";
                 case ActionType.Friendly:

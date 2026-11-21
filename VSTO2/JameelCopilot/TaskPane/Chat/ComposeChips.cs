@@ -27,7 +27,6 @@ namespace JameelCopilot.TaskPane.Chat
                     Chip("Formal", ReplyPrefix, ActionType.Formal, primary: true),
                     Chip("Friendly", ReplyPrefix, ActionType.Friendly),
                     Chip("Short", ReplyPrefix, ActionType.Shorten),
-                    Chip("Detailed", ReplyPrefix, ActionType.Lengthen),
                     Chip("In Arabic", ReplyPrefix, ActionType.Arabic),
                     Chip("In English", ReplyPrefix, ActionType.English)));
             }
@@ -37,9 +36,7 @@ namespace JameelCopilot.TaskPane.Chat
                 Chip("Proofread", EditPrefix, ActionType.Proofread),
                 Chip("Improve", EditPrefix, ActionType.Revise),
                 Chip("Shorten", EditPrefix, ActionType.Shorten),
-                Chip("Lengthen", EditPrefix, ActionType.Lengthen),
                 Chip("Formal", EditPrefix, ActionType.Formal),
-                Chip("Friendly", EditPrefix, ActionType.Friendly),
                 Chip("To Arabic", EditPrefix, ActionType.Arabic),
                 Chip("To English", EditPrefix, ActionType.English)));
             return groups;
@@ -158,7 +155,6 @@ namespace JameelCopilot.TaskPane.Chat
             switch (action)
             {
                 case ActionType.Shorten: return "Short";
-                case ActionType.Lengthen: return "Detailed";
                 case ActionType.Formal: return "Formal";
                 case ActionType.Friendly: return "Friendly";
                 case ActionType.Arabic: return "In Arabic";

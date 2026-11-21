@@ -19,7 +19,10 @@ namespace JameelCopilot.Tests.TaskPane.InboxCopilot
         public void NoSelection_OffersTheMailboxAndTheReports()
         {
             Assert.Equal(new[] { "My mailbox", "Reports" }, Titles(0));
-            Assert.Equal(new[] { "Start my day", "Prioritize my inbox", "Waiting for a reply", "Tidy my inbox", "Unread", "Today", "Today's agenda", "Prepare for my next meeting" }, Labels(0, "My mailbox"));
+            Assert.Equal(new[] { "Start my day", "Prioritize my inbox", "Waiting for a reply", "Tidy my inbox", "Prepare for my next meeting", "New meeting" }, Labels(0, "My mailbox"));
+            // With an email selected its own chips schedule the meeting, and no label starts with a symbol.
+            Assert.DoesNotContain("New meeting", Labels(1, "My mailbox"));
+            Assert.All(QuickActionChip.Groups(0).Concat(QuickActionChip.Groups(1)).SelectMany(g => g.Chips), c => Assert.True(char.IsLetter(c.Label[0]), c.Label));
             Assert.Equal(QuickActionChip.TidyChipId, QuickActionChip.Groups(0).Single(g => g.Title == "My mailbox").Chips[3].Id);
             Assert.Equal(QuickActionChip.PrioritizeChipId, QuickActionChip.Groups(0).Single(g => g.Title == "My mailbox").Chips[1].Id);
             Assert.Equal(QuickActionChip.WaitingChipId, QuickActionChip.Groups(0).Single(g => g.Title == "My mailbox").Chips[2].Id);

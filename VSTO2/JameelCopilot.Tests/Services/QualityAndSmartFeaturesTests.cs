@@ -112,7 +112,7 @@ namespace JameelCopilot.Tests.Services
         }
 
         [Fact]
-        public void ReplyIntentInstructions_TailorApproveClarifyAndDecline()
+        public void AReplyTo_KeepsTheCcRecipients()
         {
             var state = ComposePrompt.ReplyTo(new MessageDetail
             {
@@ -123,9 +123,6 @@ namespace JameelCopilot.Tests.Services
             }, "Omar Example", "omar@example.com");
 
             Assert.Equal(new[] { "Finance <finance@example.com>" }, state.CcRecipients);
-            Assert.Contains("approval", ComposePrompt.Instructions(ActionType.Revise, state, "approve"), StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("clarifying questions", ComposePrompt.Instructions(ActionType.Revise, state, "clarify"), StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("decline", ComposePrompt.Instructions(ActionType.Revise, state, "decline"), StringComparison.OrdinalIgnoreCase);
         }
 
         [Fact]
