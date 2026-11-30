@@ -59,7 +59,7 @@ One Jameel Copilot pane, the same page in the Inbox and in a compose window.
   opens one in Outlook.
 - **Chats** are saved in the user's own mailbox: a list to reopen, delete or
   clear; a reply window gets its thread's chat back.
-- **Memory**: notes the user adds, changes and deletes ("Reply to HR in
+- **Personalization**: notes the user adds, changes and deletes ("Reply to HR in
   Arabic"). They go with every request. In the chat, Jameel Copilot can propose a note;
   only the user saves it.
 - **Excel and PDF export**, saved to `Documents\Jameel Copilot\Reports`.

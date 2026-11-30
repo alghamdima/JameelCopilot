@@ -274,7 +274,7 @@ To the Custom API: the user's question, the mail content the assistant reads
 to answer it, the Windows account name, and the PC's date and time zone. In
 a compose window that content is the name and address the email is written
 from, its recipients and subject, what the user has typed and the message
-being replied to. The user's signature is not sent. The notes under Memory
+being replied to. The user's signature is not sent. The notes under Personalization
 go with every question, and so do the earlier questions and answers of the
 chat that is open. For calendar questions and meeting times, the user's
 meetings (subject, time, place, attendees) and the free/busy times of the
@@ -442,7 +442,7 @@ rollout. Each line should be true.
       chat is there. Chats lists it; Delete removes it.
   [ ] Reply to an email, ask Jameel Copilot about it, close the reply window, press
       Reply on the same email again and open Jameel Copilot: that chat is back.
-  [ ] Memory: add "Reply in one short paragraph." and ask a question: the
+  [ ] Personalization: add "Reply in one short paragraph." and ask a question: the
       answer follows it. Edit and Delete work. After restarting Outlook the
       note is still there.
   [ ] Prioritize my inbox lists recent unread mail under "Needs you", "Can
@@ -520,7 +520,7 @@ rollout. Each line should be true.
       rule card appears and nothing exists under Rules until Create rule.
       After it, the rule is under Rules and Alerts and only moves mail.
   [ ] In the chat, "Remember that I am in the Finance team" shows a card
-      "Remember this?"; the note appears under Memory only after Save.
+      "Remember this?"; the note appears under Personalization only after Save.
   [ ] Reports > With a person puts its text in the input and waits for you
       to replace [name or email]; Week digest runs at once.
   [ ] The Jameel Copilot button on the ribbon shows the teal Abdul Latif Jameel emblem with clear

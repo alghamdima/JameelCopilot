@@ -701,11 +701,11 @@
     var content = elt('div', 'msg-content', note);
     content.dir = 'auto';
     var foot = elt('div', 'draft-foot');
-    var save = button('btn btn-small btn-primary', 'Save to memory');
+    var save = button('btn btn-small btn-primary', 'Save to Personalization');
     var no = button('btn btn-small btn-ghost', 'No');
     save.addEventListener('click', function() {
       postToHost({ type: 'memory_add', payload: { text: note } });
-      status.textContent = 'saved - see Memory';
+      status.textContent = 'saved - see Personalization';
       node.classList.add('draft-done');
       empty(foot);
     });
