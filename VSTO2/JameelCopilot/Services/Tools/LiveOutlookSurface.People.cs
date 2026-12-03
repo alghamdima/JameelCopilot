@@ -124,11 +124,13 @@ namespace JameelCopilot.Services.Tools
                         {
                             foreach (Outlook.AddressEntry entry in rooms.AddressEntries)
                             {
-                                if (++looked > 300) break;
+                                if (++looked > 120) break;
                                 string name;
                                 try { name = entry.Name ?? ""; } catch (COMException) { continue; }
                                 if (IsExcludedRoom(name)) continue;
-                                discovered.Add(Tuple.Create(name, TryGetSmtp(entry) ?? ""));
+                                string smtp = "";
+                                try { smtp = CleanAddress(entry.Address) ?? ""; } catch (COMException) { }
+                                discovered.Add(Tuple.Create(name, smtp));
                             }
                         }
                         catch (COMException) { }

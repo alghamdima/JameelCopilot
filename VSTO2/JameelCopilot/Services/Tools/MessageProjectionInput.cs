@@ -19,6 +19,7 @@ namespace JameelCopilot.Services.Tools
         public bool HasAttachments { get; set; }
         public string FolderName { get; set; }
         public bool FolderDefaultItemTypeIsMail { get; set; }
+        public string InlineSnippet { get; set; }
         public Func<string> SnippetFactory { get; set; }
     }
 }

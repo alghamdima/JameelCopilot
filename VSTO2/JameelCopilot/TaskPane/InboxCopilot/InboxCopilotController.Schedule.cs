@@ -99,7 +99,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
             var duration = payload["duration"]?.Type == JTokenType.Integer ? (int)payload["duration"] : 60;
             var location = (string)payload["location"] ?? "HO1";
             var checkOpt = payload["check_optional"]?.Type == JTokenType.Boolean && (bool)payload["check_optional"];
-            var ignoreTent = payload["ignore_tentative"] == null || (payload["ignore_tentative"].Type == JTokenType.Boolean && (bool)payload["ignore_tentative"]);
+            var ignoreTent = payload["ignore_tentative"]?.Type == JTokenType.Boolean && (bool)payload["ignore_tentative"];
 
             MeetingTimes.ResolvePeriodRange(period, customDate, DateTime.Now, out var fromDt, out var toDt, duration);
             var dateFromIso = CalendarArgs.Local(fromDt);

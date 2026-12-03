@@ -64,6 +64,10 @@ namespace JameelCopilot.Services.Tools
             {
                 return null;
             }
+            if (value <= new DateTimeOffset(1970, 1, 1, 0, 0, 0, TimeSpan.Zero) || value.Year >= 9999)
+            {
+                return null;
+            }
             return value;
         }
     }

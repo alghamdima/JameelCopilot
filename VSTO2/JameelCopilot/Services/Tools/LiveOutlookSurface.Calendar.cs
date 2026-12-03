@@ -105,7 +105,7 @@ namespace JameelCopilot.Services.Tools
             var nowUtc = DateTime.UtcNow;
             var dayBase = day.Date;
             result["me"] = GetCachedOrFetchFreeBusy("__me__", dayBase, nowUtc,
-                () => Run(() => FreeBusyOf(_application.Session.CurrentUser, dayBase)) ?? OwnCalendarGrid(dayBase));
+                () => Run(() => OwnRecipientFreeBusy(dayBase)) ?? OwnCalendarGrid(dayBase));
             foreach (var person in people ?? new string[0])
             {
                 var who = (person ?? "").Trim();
@@ -143,6 +143,28 @@ namespace JameelCopilot.Services.Tools
             }
         }
 
+        private string OwnRecipientFreeBusy(DateTime day)
+        {
+            var direct = FreeBusyOf(_application.Session.CurrentUser, day);
+            if (!string.IsNullOrEmpty(direct)) return direct;
+            Outlook.Recipient meRecipient = null;
+            try
+            {
+                var smtp = TryGetSmtp(_application.Session.CurrentUser?.AddressEntry);
+                if (string.IsNullOrEmpty(smtp)) return null;
+                meRecipient = _application.Session.CreateRecipient(smtp);
+                return meRecipient.Resolve() ? FreeBusyOf(meRecipient, day) : null;
+            }
+            catch (COMException) { return null; }
+            finally
+            {
+                if (meRecipient != null && Marshal.IsComObject(meRecipient))
+                {
+                    try { Marshal.ReleaseComObject(meRecipient); } catch { }
+                }
+            }
+        }
+
         private static string FreeBusyOf(Outlook.Recipient recipient, DateTime day)
         {
             try { return recipient?.FreeBusy(day.Date, MeetingTimes.SlotMinutes, true); }
@@ -156,6 +178,20 @@ namespace JameelCopilot.Services.Tools
             {
                 if (_freeBusyCache.TryGetValue(cacheKey, out var hit) && (nowUtc - hit.Item1).TotalMinutes < 3)
                     return hit.Item2;
+                foreach (var kvp in _freeBusyCache)
+                {
+                    if (!kvp.Key.StartsWith(key + "|", StringComparison.OrdinalIgnoreCase)) continue;
+                    if ((nowUtc - kvp.Value.Item1).TotalMinutes >= 3 || string.IsNullOrEmpty(kvp.Value.Item2)) continue;
+                    var datePart = kvp.Key.Substring(key.Length + 1);
+                    if (DateTime.TryParseExact(datePart, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var cachedBase))
+                    {
+                        var spanDays = (int)(dayBase.Date - cachedBase.Date).TotalDays;
+                        if (spanDays >= 0 && (spanDays + 1) * 48 <= kvp.Value.Item2.Length)
+                        {
+                            return kvp.Value.Item2.Substring(spanDays * 48);
+                        }
+                    }
+                }
             }
             var grid = fetch();
             if (grid != null)

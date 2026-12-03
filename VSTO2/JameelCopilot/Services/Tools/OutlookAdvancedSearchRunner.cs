@@ -86,7 +86,7 @@ namespace JameelCopilot.Services.Tools
                 {
                     TaskCompletionSource<AdvancedSearchResult> pendingTcs;
                     if (!_pending.TryRemove(tag, out pendingTcs)) return;
-                    try { _host.Stop(tag); } catch { /* best-effort */ }
+                    Task.Run(() => { try { _host.Stop(tag); } catch { /* best-effort */ } });
                     if (ct.IsCancellationRequested)
                         pendingTcs.TrySetResult(new AdvancedSearchResult { Cancelled = true });
                     else

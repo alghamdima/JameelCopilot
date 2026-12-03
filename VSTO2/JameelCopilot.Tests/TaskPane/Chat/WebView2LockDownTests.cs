@@ -645,7 +645,7 @@ namespace JameelCopilot.Tests.TaskPane.Chat
                 "{\"type\":\"task_add\",\"payload\":{\"id\":\"day1\",\"index\":1}}",
                 "{\"type\":\"followup\",\"payload\":{\"id\":\"s1\"}}",
                 "{\"type\":\"rule_create\",\"payload\":{\"call\":\"r1\"}}",
-                "{\"type\":\"schedule_search\",\"payload\":{\"subject\":\"Hosting and Deployment\",\"required\":[\"Atheel Alotaibi\"],\"optional\":[\"Sameer Al Faifi\"],\"period\":\"this_week\",\"custom_date\":" + JsonConvert.SerializeObject(DateTime.Now.ToString("yyyy-MM-dd")) + ",\"duration\":60,\"location\":\"HO1\",\"check_optional\":false,\"ignore_tentative\":true,\"message_id\":\"m9\"}}",
+                "{\"type\":\"schedule_search\",\"payload\":{\"subject\":\"Hosting and Deployment\",\"required\":[\"Atheel Alotaibi\"],\"optional\":[\"Sameer Al Faifi\"],\"period\":\"this_week\",\"custom_date\":" + JsonConvert.SerializeObject(DateTime.Now.ToString("yyyy-MM-dd")) + ",\"duration\":60,\"location\":\"HO1\",\"check_optional\":false,\"ignore_tentative\":false,\"message_id\":\"m9\"}}",
             };
             Assert.Equal(expected, messages.Where(m => m != null && !m.Contains("\"ready\"")).ToArray());
         }

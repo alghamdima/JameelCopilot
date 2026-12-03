@@ -37,6 +37,10 @@ namespace JameelCopilot.Tests.Services
             var r = new IdResolver();
             Assert.Throws<System.Collections.Generic.KeyNotFoundException>(
                 () => r.Resolve("not-a-real-id"));
+            Assert.Throws<System.Collections.Generic.KeyNotFoundException>(
+                () => r.Resolve(null));
+            Assert.Throws<System.Collections.Generic.KeyNotFoundException>(
+                () => r.Resolve(""));
         }
     }
 }

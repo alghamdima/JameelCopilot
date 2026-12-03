@@ -21,8 +21,8 @@ Tips for searching:
   importance_filter. Do not use has_attachment:false,
   is_unread:false, is_flagged:false, or importance=normal as defaults.
 - Prefer subject_contains over query whenever searching for a subject or thread topic: subject_contains is indexed and 50x faster than query/body_contains.
-- Keep mailbox searches focused: run at most 2-3 targeted search calls per turn (never search separately for every attendee on a meeting or thread), then read the top 3-5 matching messages with outlook_read_message / outlook_read_messages and synthesize your answer immediately.
-- When asked about the selected email, read ONLY that selected message_id (its body already includes the quoted conversation thread). Do NOT search the mailbox for other threads unless the user explicitly asks to search across other emails.
+- Keep mailbox searches focused: run at most 2-3 targeted search calls per turn (batch independent searches in parallel in a single round rather than one by one), then read the top 3-5 matching messages in one bulk outlook_read_messages call and synthesize your answer immediately. For Sent Items, you can pass folder_id="sent" directly without listing folders first.
+- When asked about the selected email, Context already includes a 1000-char snippet; call outlook_read_message on that selected message_id only if you need the full body or attachment text. Do NOT search the mailbox for other threads unless the user explicitly asks to search across other emails.
 - After search, call outlook_read_message on the best-matching id to
   get the full body before answering.
 

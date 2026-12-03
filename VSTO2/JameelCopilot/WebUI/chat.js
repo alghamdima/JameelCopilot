@@ -498,6 +498,17 @@
       agenda.dir = 'auto';
       body.appendChild(agenda);
     }
+    var verifiedList = Array.isArray(p.calendars_verified) ? p.calendars_verified.filter(function(x) { return typeof x === 'string' && x; }) : [];
+    var unreadList = Array.isArray(p.calendars_not_read) ? p.calendars_not_read.filter(function(x) { return typeof x === 'string' && x; }) : [];
+    if (verifiedList.length || unreadList.length || p.tentative_ignored) {
+      var checkParts = [];
+      if (verifiedList.length) checkParts.push('Checked Exchange Free/Busy: ' + verifiedList.join(', '));
+      if (unreadList.length) checkParts.push('Not readable: ' + unreadList.join(', '));
+      if (p.tentative_ignored) checkParts.push('Tentative counted as free');
+      var checkLine = elt('div', 'meeting-check', checkParts.join(' | '));
+      checkLine.dir = 'auto';
+      body.appendChild(checkLine);
+    }
     var pickRow = elt('div', 'meeting-pick-row');
     var someoneBusy = p.slots.some(function(slot) { return busyNote(slot) !== ''; });
     pickRow.appendChild(elt('div', 'meeting-pick', (someoneBusy ? 'No time is free for everyone. ' : '') + 'Pick a time to open the meeting request:'));
@@ -875,16 +886,30 @@
         return;
       }
       entry.raw += delta;
-      // For streaming, render the running text as markdown. This is
-      // cheap enough for typical email-length replies.
-      entry.content.innerHTML = renderMarkdown(entry.raw);
-      scrollToBottom();
+      if (!entry.rafPending) {
+        entry.rafPending = true;
+        var flush = function() {
+          if (!entry.rafPending) return;
+          entry.rafPending = false;
+          entry.content.innerHTML = renderMarkdown(entry.raw);
+          scrollToBottom();
+        };
+        if (typeof window.requestAnimationFrame === 'function') {
+          window.requestAnimationFrame(flush);
+        } else {
+          flush();
+        }
+      }
     },
 
     finalizeAssistantMessage: function(id, opts) {
       var entry = assistantMessages[id];
       if (!entry) return;
       opts = opts || {};
+      if (entry.rafPending) {
+        entry.rafPending = false;
+        entry.content.innerHTML = renderMarkdown(entry.raw);
+      }
       entry.complete = true;
       entry.container.dataset.state = 'complete';
       entry.container.classList.remove('is-streaming');
@@ -1443,6 +1468,10 @@
       var entry = assistantMessages[id];
       if (!entry || !entry.foot) return;
       opts = opts || {};
+      if (entry.rafPending) {
+        entry.rafPending = false;
+        entry.content.innerHTML = renderMarkdown(entry.raw);
+      }
       entry.complete = true;
       entry.container.classList.remove('is-streaming');
       entry.status.textContent = opts.status || '';
@@ -1485,6 +1514,7 @@
     replaceAssistantText: function(id, text) {
       var entry = assistantMessages[id];
       if (!entry) return;
+      entry.rafPending = false;
       entry.raw = text || '';
       entry.content.textContent = entry.raw;
     },
@@ -1869,7 +1899,7 @@
 
       var ignoreTentBox = document.createElement('input');
       ignoreTentBox.type = 'checkbox';
-      ignoreTentBox.checked = true;
+      ignoreTentBox.checked = false;
       var tentLbl = elt('label', 'sched-check');
       tentLbl.appendChild(ignoreTentBox);
       tentLbl.appendChild(elt('span', '', 'Ignore unaccepted / tentative invitations'));

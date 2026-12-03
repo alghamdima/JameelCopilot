@@ -111,7 +111,7 @@ namespace JameelCopilot.Services
                     context.History);
                 // The language the pane gave (a chip's turn) always holds; one read off the message, only with no memory note that may set it.
                 if (context.UseTools && !context.Structured && messages.Count > 2
-                    && (context.ReplyLanguage != null || string.IsNullOrWhiteSpace(context.Memory)))
+                    && (context.ReplyLanguage != null || !HasExplicitLanguagePreference(context.Memory)))
                 {
                     var latestLang = context.ReplyLanguage ?? DetectPromptLanguage(userMessage);
                     if (latestLang != null && (userMessage ?? "").IndexOf("Translate ", StringComparison.OrdinalIgnoreCase) < 0)
@@ -250,6 +250,18 @@ namespace JameelCopilot.Services
             return result;
         }
 
+        private static bool HasExplicitLanguagePreference(string memory)
+        {
+            if (string.IsNullOrWhiteSpace(memory)) return false;
+            return memory.IndexOf("Arabic", StringComparison.OrdinalIgnoreCase) >= 0
+                || memory.IndexOf("English", StringComparison.OrdinalIgnoreCase) >= 0
+                || memory.IndexOf("language", StringComparison.OrdinalIgnoreCase) >= 0
+                || memory.IndexOf("\u0639\u0631\u0628", StringComparison.Ordinal) >= 0
+                || memory.IndexOf("\u0627\u0646\u062C\u0644\u064A\u0632", StringComparison.Ordinal) >= 0
+                || memory.IndexOf("\u0625\u0646\u062C\u0644\u064A\u0632", StringComparison.Ordinal) >= 0
+                || memory.IndexOf("\u0644\u063A\u0629", StringComparison.Ordinal) >= 0;
+        }
+
         internal static string DetectPromptLanguage(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return null;
@@ -312,7 +324,7 @@ namespace JameelCopilot.Services
                             if (code == 500 || code == 502 || code == 503 || code == 504)
                             {
                                 TraceLog.Write("Transient HTTP " + code + "; retrying once", "CustomApi");
-                                try { await Task.Delay(350, cancellationToken).ConfigureAwait(false); } catch { }
+                                await Task.Delay(350, cancellationToken).ConfigureAwait(false);
                                 using (var retryReq = new HttpRequestMessage(HttpMethod.Post, Config.ApiBaseUrl.AbsoluteUri.TrimEnd('/') + "/chat/completions"))
                                 {
                                     retryReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Config.ApiKey);
@@ -346,6 +358,9 @@ namespace JameelCopilot.Services
                                             if (reader.Error != null) return Answer.Fail(ApiErrors.ErrorInAnswer);
                                             return new Answer(reader.Text, reader.ToolCalls, null, cancelled: false);
                                         }
+                                        var retryCode = (int)retryResp.StatusCode;
+                                        TraceLog.Write("Retry failed: HTTP " + retryCode, "CustomApi");
+                                        return Answer.Fail(ApiErrors.ForStatus(retryResp.StatusCode, RetryAfterOf(retryResp)));
                                     }
                                 }
                             }

@@ -553,6 +553,30 @@ namespace JameelCopilot.Tests.Services.Tools
             Assert.Equal(new[] { "2030-01-07T11:00" }, result["slots"].Select(s => (string)s["start"]));
             Assert.Null(result["slots"][0]["busy_attendees"]);
             Assert.DoesNotContain("busy", (string)result["status"]);
+            Assert.Equal(new[] { "you", "req@example.com" }, result["calendars_verified"].Select(x => (string)x));
+        }
+
+        [Fact]
+        public async Task ProposeMeeting_RespectsOwnTentativeMeetingsByDefault_InsteadOfIgnoringThem()
+        {
+            // Mirrors the real mailbox bug: 11 out of 14 meetings on the user's calendar have BusyStatus=1 ('1' Tentative).
+            // By default (ignore_tentative=false), ProposeMeeting MUST NOT treat a '1' slot on "me" as free when a truly free '0' slot exists!
+            var myChars = Enumerable.Repeat('0', 48 * 7).ToArray();
+            myChars[Slot(0, 9)] = '1';
+            myChars[Slot(0, 9, 30)] = '1';   // 09:00-10:00 Tentative ('IT Morning Briefing')
+            var cal = new Calendar
+            {
+                FreeBusy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["me"] = new string(myChars),
+                    ["req@example.com"] = Grid(),
+                },
+            };
+
+            var result = await Propose(cal, "09:00", "10:00");
+
+            Assert.Equal(new[] { "2030-01-07T10:00" }, result["slots"].Select(s => (string)s["start"]));
+            Assert.Null(result["tentative_ignored"]);
         }
     }
 }

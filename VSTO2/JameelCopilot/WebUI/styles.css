@@ -1038,6 +1038,7 @@ html, body {
   max-width: 100%;
 }
 .meeting-agenda { margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.meeting-check { margin-top: 5px; font-size: 11px; color: var(--tool-ok); }
 .meeting-pick { margin-top: 6px; }
 
 /* Tidy my inbox */

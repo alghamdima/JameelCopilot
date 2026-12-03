@@ -209,15 +209,15 @@ namespace JameelCopilot.Services.Tools
             }
             if (!string.IsNullOrEmpty(args.BodyContains))
             {
-                clauses.Add(PropBody + " LIKE '%" + args.BodyContains.Replace("'", "''") + "%'");
+                clauses.Add(PropBody + " ci_phrasematch '" + args.BodyContains.Replace("'", "''") + "'");
             }
             if (args.DateFrom.HasValue)
             {
-                clauses.Add(PropReceivedAt + " >= '" + args.DateFrom.Value.ToString("M/d/yyyy h:mm:ss tt", System.Globalization.CultureInfo.InvariantCulture) + "'");
+                clauses.Add(PropReceivedAt + " >= '" + args.DateFrom.Value.UtcDateTime.ToString("M/d/yyyy h:mm:ss tt", System.Globalization.CultureInfo.InvariantCulture) + "'");
             }
             if (args.DateTo.HasValue)
             {
-                clauses.Add(PropReceivedAt + " <= '" + args.DateTo.Value.ToString("M/d/yyyy h:mm:ss tt", System.Globalization.CultureInfo.InvariantCulture) + "'");
+                clauses.Add(PropReceivedAt + " <= '" + args.DateTo.Value.UtcDateTime.ToString("M/d/yyyy h:mm:ss tt", System.Globalization.CultureInfo.InvariantCulture) + "'");
             }
             if (clauses.Count == 0) return null;
             return "@SQL=" + string.Join(" AND ", clauses);
@@ -268,21 +268,31 @@ namespace JameelCopilot.Services.Tools
                 {
                     ct.ThrowIfCancellationRequested();
                     rowsScanned++;
-                    Outlook.Row row;
-                    try { row = table.GetNextRow(); }
+                    Outlook.Row row = null;
+                    try
+                    {
+                        row = table.GetNextRow();
+                        if (row == null) break;
+
+                        string messageClass = "";
+                        try { messageClass = row["MessageClass"] as string ?? ""; } catch (COMException) { }
+                        if (!TableMessageClassFilter.IsMailMessage(messageClass)) continue;
+
+                        string key = ResolveBucketKey(row, folderName, args.GroupBy);
+                        if (key == null) continue;
+
+                        int existing;
+                        counts.TryGetValue(key, out existing);
+                        counts[key] = existing + 1;
+                    }
                     catch (COMException) { break; }
-                    if (row == null) break;
-
-                    string messageClass = "";
-                    try { messageClass = row["MessageClass"] as string ?? ""; } catch (COMException) { }
-                    if (!TableMessageClassFilter.IsMailMessage(messageClass)) continue;
-
-                    string key = ResolveBucketKey(row, folderName, args.GroupBy);
-                    if (key == null) continue;
-
-                    int existing;
-                    counts.TryGetValue(key, out existing);
-                    counts[key] = existing + 1;
+                    finally
+                    {
+                        if (row != null && Marshal.IsComObject(row))
+                        {
+                            try { Marshal.ReleaseComObject(row); } catch { }
+                        }
+                    }
 
                     // Pump UI every ~50 rows so a big folder doesn't freeze
                     // the UI for the whole folder scan.
@@ -292,6 +302,13 @@ namespace JameelCopilot.Services.Tools
             catch (COMException ex)
             {
                 try { JameelCopilot.Diagnostics.TraceLog.Write("AggregateMessages row scan COMException folder=" + folderName + ": " + JameelCopilot.Diagnostics.TraceLog.Code(ex), "LiveOutlookSurface"); } catch { }
+            }
+            finally
+            {
+                if (table != null && Marshal.IsComObject(table))
+                {
+                    try { Marshal.ReleaseComObject(table); } catch { }
+                }
             }
         }
 
@@ -408,12 +425,16 @@ namespace JameelCopilot.Services.Tools
             var searched = 0;
             var pruned = 0;
             bool hasBodyFilter = !string.IsNullOrEmpty(args.Query) || !string.IsNullOrEmpty(args.BodyContains);
+            string indexedFilter = hasBodyFilter ? BuildIndexedPhraseFilter(args) : filter;
             string fastMetaFilter = filter;
             if (hasBodyFilter)
             {
+                var fallbackSubject = !string.IsNullOrEmpty(args.SubjectContains)
+                    ? args.SubjectContains
+                    : (!string.IsNullOrEmpty(args.Query) ? args.Query : args.BodyContains);
                 var metaArgs = new SearchMessagesArgs
                 {
-                    SubjectContains = !string.IsNullOrEmpty(args.SubjectContains) ? args.SubjectContains : args.Query,
+                    SubjectContains = fallbackSubject,
                     From = args.From,
                     To = args.To,
                     DateFrom = args.DateFrom,
@@ -432,11 +453,9 @@ namespace JameelCopilot.Services.Tools
             {
                 ct.ThrowIfCancellationRequested();
                 // Synchronous folder.GetTable() with unindexed textdescription LIKE '%...%' freezes
-                // Outlook's UI thread for 12-25s on large Exchange folders ( causing white-screen flashes).
-                // Try indexed metadata (Subject/From/To) on the Table API first; for primary folders
-                // with 0 subject hits on current_folder scope, use async Application.AdvancedSearch!
-                string effectiveFilter = hasBodyFilter ? fastMetaFilter : filter;
-
+                // Outlook's UI thread for 12-25s on large Exchange folders (causing white-screen flashes).
+                // Use Windows Search indexed ci_phrasematch when enabled on the store (~10x faster and
+                // matches full body text!); fall back to fastMetaFilter only on unindexed stores.
                 // Newest first over all mail: once enough results are kept, a folder whose newest matching
                 // mail is older than the last one wanted cannot add to them. One row read instead of the
                 // folder (owner, 2026-11-19); a folder with newer mail, rule-filed say, is still searched.
@@ -444,7 +463,21 @@ namespace JameelCopilot.Services.Tools
                     && SearchFallbackBudget.DescendingForSortOrder(args.SortOrder) && allInputs.Count >= args.MaxResults)
                 {
                     DateTimeOffset? newest;
-                    try { newest = _marshaller.RunAsync(() => NewestReceived(folder, effectiveFilter), ct).GetAwaiter().GetResult(); }
+                    try
+                    {
+                        newest = _marshaller.RunAsync(() =>
+                        {
+                            bool inst = false;
+                            if (hasBodyFilter)
+                            {
+                                Outlook.Store st = null;
+                                try { st = folder?.Store; inst = st != null && st.IsInstantSearchEnabled; }
+                                catch (COMException) { inst = false; }
+                                finally { if (st != null && Marshal.IsComObject(st)) { try { Marshal.ReleaseComObject(st); } catch { } } }
+                            }
+                            return NewestReceived(folder, !hasBodyFilter ? filter : (inst ? indexedFilter : fastMetaFilter));
+                        }, ct).GetAwaiter().GetResult();
+                    }
                     catch (OperationCanceledException) { throw; }
                     if (SearchFallbackBudget.CanSkipFolder(allInputs.Select(i => i.ReceivedAt).ToList(), args.MaxResults, newest))
                     {
@@ -462,7 +495,7 @@ namespace JameelCopilot.Services.Tools
                     catch (OperationCanceledException) { throw; }
                     if (!string.IsNullOrEmpty(folderPath))
                     {
-                        var asyncBody = _runner.RunAsync("'" + folderPath.Replace("'", "''") + "'", filter, false, TimeSpan.FromSeconds(6), ct).GetAwaiter().GetResult();
+                        var asyncBody = _runner.RunAsync("'" + folderPath.Replace("'", "''") + "'", indexedFilter ?? filter, false, TimeSpan.FromSeconds(6), ct).GetAwaiter().GetResult();
                         if (asyncBody.Cancelled) throw new OperationCanceledException(ct);
                         if (asyncBody.Completed && asyncBody.Items != null)
                         {
@@ -476,7 +509,19 @@ namespace JameelCopilot.Services.Tools
                     try
                     {
                         folderInputs = _marshaller.RunAsync(
-                            () => CollectFolderInputs(folder, args, effectiveFilter, ct),
+                            () =>
+                            {
+                                bool instantSearch = false;
+                                if (hasBodyFilter)
+                                {
+                                    Outlook.Store st = null;
+                                    try { st = folder?.Store; instantSearch = st != null && st.IsInstantSearchEnabled; }
+                                    catch (COMException) { instantSearch = false; }
+                                    finally { if (st != null && Marshal.IsComObject(st)) { try { Marshal.ReleaseComObject(st); } catch { } } }
+                                }
+                                var chosenFilter = !hasBodyFilter ? filter : (instantSearch ? indexedFilter : fastMetaFilter);
+                                return CollectFolderInputs(folder, args, chosenFilter, ct);
+                            },
                             ct).GetAwaiter().GetResult();
                     }
                     catch (OperationCanceledException) { throw; }
@@ -525,17 +570,26 @@ namespace JameelCopilot.Services.Tools
                 args,
                 _classifier);
 
+            var inlineById = new Dictionary<string, string>(StringComparer.Ordinal);
             var factoryById = new Dictionary<string, Func<string>>(StringComparer.Ordinal);
             foreach (var inp in items)
             {
-                if (inp != null && !string.IsNullOrEmpty(inp.Id) && inp.SnippetFactory != null && !factoryById.ContainsKey(inp.Id))
+                if (inp == null || string.IsNullOrEmpty(inp.Id)) continue;
+                if (!string.IsNullOrEmpty(inp.InlineSnippet) && !inlineById.ContainsKey(inp.Id))
+                    inlineById[inp.Id] = inp.InlineSnippet;
+                else if (inp.SnippetFactory != null && !factoryById.ContainsKey(inp.Id))
                     factoryById[inp.Id] = inp.SnippetFactory;
             }
             int snippetsRead = 0;
             foreach (var msg in preProjected.Messages)
             {
                 ct.ThrowIfCancellationRequested();
-                if (snippetsRead >= 45) break;
+                if (inlineById.TryGetValue(msg.Id, out var fastSnippet))
+                {
+                    msg.Snippet = fastSnippet;
+                    continue;
+                }
+                if (snippetsRead >= 45) continue;
                 if (factoryById.TryGetValue(msg.Id, out var fn))
                 {
                     msg.Snippet = _marshaller.RunAsync(() =>
@@ -625,18 +679,34 @@ namespace JameelCopilot.Services.Tools
                 {
                     ct.ThrowIfCancellationRequested();
                     rowsScanned++;
-                    Outlook.Row row;
-                    try { row = table.GetNextRow(); }
+                    Outlook.Row row = null;
+                    try
+                    {
+                        row = table.GetNextRow();
+                        if (row == null) break;
+                        var input = TryBuildFallbackInputFromRow(row, folderName, folderIsMail);
+                        if (input != null) { inputs.Add(input); taken++; }
+                    }
                     catch (COMException) { break; }
-                    if (row == null) break;
-
-                    var input = TryBuildFallbackInputFromRow(row, folderName, folderIsMail);
-                    if (input != null) { inputs.Add(input); taken++; }
+                    finally
+                    {
+                        if (row != null && Marshal.IsComObject(row))
+                        {
+                            try { Marshal.ReleaseComObject(row); } catch { }
+                        }
+                    }
                 }
             }
             catch (COMException ex)
             {
                 try { JameelCopilot.Diagnostics.TraceLog.Write("CollectFolderInputs row scan COMException folder=" + folderName + ": " + JameelCopilot.Diagnostics.TraceLog.Code(ex), "LiveOutlookSurface"); } catch { }
+            }
+            finally
+            {
+                if (table != null && Marshal.IsComObject(table))
+                {
+                    try { Marshal.ReleaseComObject(table); } catch { }
+                }
             }
 
             return inputs;
@@ -703,14 +773,22 @@ namespace JameelCopilot.Services.Tools
                 : () =>
                 {
                     if (string.IsNullOrEmpty(capturedEntryId)) return "";
+                    Outlook.MailItem item = null;
                     try
                     {
-                        var item = application.Session.GetItemFromID(capturedEntryId) as Outlook.MailItem;
+                        item = application.Session.GetItemFromID(capturedEntryId) as Outlook.MailItem;
                         if (item == null) return "";
                         return SnippetOf(item.Body);
                     }
                     catch (COMException) { return ""; }
                     catch (System.Collections.Generic.KeyNotFoundException) { return ""; }
+                    finally
+                    {
+                        if (item != null && Marshal.IsComObject(item))
+                        {
+                            try { Marshal.ReleaseComObject(item); } catch { }
+                        }
+                    }
                 };
 
             return new MessageProjectionInput
@@ -723,6 +801,7 @@ namespace JameelCopilot.Services.Tools
                 HasAttachments = hasAttachments,
                 FolderName = folderName,
                 FolderDefaultItemTypeIsMail = folderIsMail,
+                InlineSnippet = capturedPreview,
                 SnippetFactory = snippetFactory,
             };
         }
@@ -732,6 +811,8 @@ namespace JameelCopilot.Services.Tools
         private DateTimeOffset? NewestReceived(Outlook.MAPIFolder folder, string filter)
         {
             if (folder == null) return null;
+            Outlook.Table table = null;
+            Outlook.Row row = null;
             try
             {
                 string name = "";
@@ -739,14 +820,20 @@ namespace JameelCopilot.Services.Tools
                 try { name = folder.Name ?? ""; } catch (COMException) { }
                 try { isMail = folder.DefaultItemType == Outlook.OlItemType.olMailItem; } catch (COMException) { }
                 if (_classifier.IsSystemFolder(name, isMail)) return null;
-                var table = folder.GetTable(filter ?? "", Outlook.OlTableContents.olUserItems);
+                table = folder.GetTable(filter ?? "", Outlook.OlTableContents.olUserItems);
                 table.Columns.RemoveAll();
                 table.Columns.Add("ReceivedTime");
                 table.Sort("ReceivedTime", Outlook.OlSortOrder.olDescending);
                 if (table.EndOfTable) return null;
-                return table.GetNextRow()?["ReceivedTime"] is DateTime received ? ToOffset(received) : DateTimeOffset.MaxValue;
+                row = table.GetNextRow();
+                return row?["ReceivedTime"] is DateTime received ? ToOffset(received) : DateTimeOffset.MaxValue;
             }
             catch (COMException) { return DateTimeOffset.MaxValue; }
+            finally
+            {
+                if (row != null && Marshal.IsComObject(row)) { try { Marshal.ReleaseComObject(row); } catch { } }
+                if (table != null && Marshal.IsComObject(table)) { try { Marshal.ReleaseComObject(table); } catch { } }
+            }
         }
 
         private Outlook.MAPIFolder ResolveCurrentFolder()
@@ -957,19 +1044,41 @@ namespace JameelCopilot.Services.Tools
             }
             if (args.DateFrom.HasValue)
             {
-                // Outlook Table DASL ignores ISO-8601 T literals; US date
+                // Outlook Table DASL ignores ISO-8601 T literals; US UTC date
                 // literals are live-verified with folder.GetTable.
                 clauses.Add(PropReceivedAt + " >= '" +
-                    args.DateFrom.Value.ToString("M/d/yyyy h:mm:ss tt", CultureInfo.InvariantCulture) + "'");
+                    args.DateFrom.Value.UtcDateTime.ToString("M/d/yyyy h:mm:ss tt", CultureInfo.InvariantCulture) + "'");
             }
             if (args.DateTo.HasValue)
             {
                 clauses.Add(PropReceivedAt + " <= '" +
-                    args.DateTo.Value.ToString("M/d/yyyy h:mm:ss tt", CultureInfo.InvariantCulture) + "'");
+                    args.DateTo.Value.UtcDateTime.ToString("M/d/yyyy h:mm:ss tt", CultureInfo.InvariantCulture) + "'");
             }
 
             if (clauses.Count == 0) return null;
             return "@SQL=" + string.Join(" AND ", clauses);
+        }
+
+        internal static string BuildIndexedPhraseFilter(SearchMessagesArgs args)
+        {
+            var baseFilter = BuildRestrictFilter(args);
+            if (string.IsNullOrEmpty(baseFilter)) return baseFilter;
+            var result = baseFilter;
+            if (!string.IsNullOrEmpty(args?.Query))
+            {
+                var q = Escape(args.Query);
+                result = result.Replace(
+                    PropSubject + " LIKE '%" + q + "%' OR " + PropBody + " LIKE '%" + q + "%'",
+                    PropSubject + " ci_phrasematch '" + q + "' OR " + PropBody + " ci_phrasematch '" + q + "'");
+            }
+            if (!string.IsNullOrEmpty(args?.BodyContains))
+            {
+                var b = Escape(args.BodyContains);
+                result = result.Replace(
+                    PropBody + " LIKE '%" + b + "%'",
+                    PropBody + " ci_phrasematch '" + b + "'");
+            }
+            return result;
         }
     }
 }

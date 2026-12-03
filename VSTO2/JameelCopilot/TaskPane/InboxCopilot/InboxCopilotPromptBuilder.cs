@@ -56,7 +56,7 @@ namespace JameelCopilot.TaskPane.InboxCopilot
                     }
                     sb.Append("  Received: ").AppendLine(m.ReceivedAt.ToString("o"));
                     var snippet = StructuredAnswers.OneLine(m.BodyPlaintext);
-                    if (snippet.Length > 200) snippet = snippet.Substring(0, 200);
+                    if (snippet.Length > 1000) snippet = snippet.Substring(0, 1000);
                     if (!string.IsNullOrEmpty(snippet))
                     {
                         sb.Append("  Snippet: ").AppendLine(snippet);

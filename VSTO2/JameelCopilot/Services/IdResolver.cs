@@ -38,7 +38,7 @@ namespace JameelCopilot.Services
 
         public string Resolve(string shortId)
         {
-            if (_shortToEntry.TryGetValue(shortId, out var entry)) return entry;
+            if (!string.IsNullOrEmpty(shortId) && _shortToEntry.TryGetValue(shortId, out var entry)) return entry;
             throw new KeyNotFoundException("Unknown message id: " + shortId);
         }
     }

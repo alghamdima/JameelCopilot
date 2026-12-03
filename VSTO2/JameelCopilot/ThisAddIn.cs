@@ -210,12 +210,16 @@ namespace JameelCopilot
         {
             foreach (CustomTaskPane pane in this.CustomTaskPanes)
             {
-                if (pane.Window == inspector)
+                try
                 {
-                    TraceLog.Write("Reusing existing Inspector CustomTaskPane", "ThisAddIn");
-                    pane.Visible = !pane.Visible;
-                    return;
+                    if (pane.Window == inspector)
+                    {
+                        TraceLog.Write("Reusing existing Inspector CustomTaskPane", "ThisAddIn");
+                        pane.Visible = !pane.Visible;
+                        return;
+                    }
                 }
+                catch (System.Runtime.InteropServices.COMException) { }
             }
             TraceLog.Write("Creating new AITaskPane for Inspector", "ThisAddIn");
             var taskPaneControl = new AITaskPane();
@@ -223,6 +227,22 @@ namespace JameelCopilot
             var customTaskPane = this.CustomTaskPanes.Add(taskPaneControl, "Jameel Copilot", inspector);
             customTaskPane.Width = 400;
             customTaskPane.Visible = true;
+            try
+            {
+                var inspectorEvents = (Outlook.InspectorEvents_10_Event)inspector;
+                Outlook.InspectorEvents_10_CloseEventHandler onClose = null;
+                onClose = () =>
+                {
+                    try { inspectorEvents.Close -= onClose; } catch { }
+                    try { this.CustomTaskPanes.Remove(customTaskPane); } catch { }
+                    try { taskPaneControl.Dispose(); } catch { }
+                };
+                inspectorEvents.Close += onClose;
+            }
+            catch (Exception ex)
+            {
+                TraceLog.Write("Inspector Close hook failed: " + TraceLog.Code(ex), "ThisAddIn");
+            }
             TraceLog.Write("Inspector CustomTaskPane.Visible = true", "ThisAddIn");
         }
 

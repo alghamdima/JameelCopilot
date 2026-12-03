@@ -108,9 +108,11 @@ namespace JameelCopilot.Services.Tools
             _tagToSearch.TryRemove(tag, out _);
 
             var items = new List<MessageProjectionInput>();
+            Outlook.Results results = null;
             try
             {
-                foreach (var obj in search.Results)
+                results = search.Results;
+                foreach (var obj in results)
                 {
                     try
                     {
@@ -122,11 +124,25 @@ namespace JameelCopilot.Services.Tools
                     {
                         try { TraceLog.Write("AdvancedSearch result item COMException: " + TraceLog.Code(ex), "LiveHost"); } catch { }
                     }
+                    finally
+                    {
+                        if (obj != null && Marshal.IsComObject(obj))
+                        {
+                            try { Marshal.ReleaseComObject(obj); } catch { }
+                        }
+                    }
                 }
             }
             catch (COMException ex)
             {
                 try { TraceLog.Write("AdvancedSearch results enumeration COMException: " + TraceLog.Code(ex), "LiveHost"); } catch { }
+            }
+            finally
+            {
+                if (results != null && Marshal.IsComObject(results))
+                {
+                    try { Marshal.ReleaseComObject(results); } catch { }
+                }
             }
 
             try { TraceLog.Write("AdvancedSearch Complete tag=" + tag + " raw_count=" + items.Count, "LiveHost"); } catch { }
@@ -149,9 +165,10 @@ namespace JameelCopilot.Services.Tools
         {
             string folderName = "";
             bool folderIsMail = true;
+            Outlook.MAPIFolder parent = null;
             try
             {
-                var parent = mi.Parent as Outlook.MAPIFolder;
+                parent = mi.Parent as Outlook.MAPIFolder;
                 if (parent != null)
                 {
                     try { folderName = parent.Name ?? ""; } catch (COMException) { }
@@ -160,28 +177,56 @@ namespace JameelCopilot.Services.Tools
                 }
             }
             catch (COMException) { /* leave defaults */ }
+            finally
+            {
+                if (parent != null && Marshal.IsComObject(parent))
+                {
+                    try { Marshal.ReleaseComObject(parent); } catch { }
+                }
+            }
 
-            string id = ""; try { id = _ids.Shorten(mi.EntryID); } catch (COMException) { }
+            string entryId = ""; try { entryId = mi.EntryID ?? ""; } catch (COMException) { }
+            string id = ""; try { if (entryId.Length > 0) id = _ids.Shorten(entryId); } catch (COMException) { }
             string subject = ""; try { subject = mi.Subject ?? ""; } catch (COMException) { }
             string from = ""; try { from = mi.SenderName ?? mi.SenderEmailAddress ?? ""; } catch (COMException) { }
             string to = ""; try { to = mi.To ?? ""; } catch (COMException) { }
             DateTimeOffset receivedAt = DateTimeOffset.MinValue;
             try { receivedAt = ToOffset(mi.ReceivedTime); } catch (COMException) { }
             bool hasAttachments = false;
-            try { hasAttachments = (mi.Attachments != null && mi.Attachments.Count > 0); } catch (COMException) { }
+            Outlook.Attachments atts = null;
+            try
+            {
+                atts = mi.Attachments;
+                hasAttachments = (atts != null && atts.Count > 0);
+            }
+            catch (COMException) { }
+            finally
+            {
+                if (atts != null && Marshal.IsComObject(atts))
+                {
+                    try { Marshal.ReleaseComObject(atts); } catch { }
+                }
+            }
 
-            // SnippetFactory closes over the MailItem. Caller (projector via
-            // marshaller.RunAsync block in LiveOutlookSurface) invokes it on
-            // the UI thread.
-            var capturedMi = mi;
+            var capturedEntryId = entryId;
+            var app = _application;
             Func<string> snippetFactory = () =>
             {
+                if (string.IsNullOrEmpty(capturedEntryId)) return "";
+                Outlook.MailItem item = null;
                 try
                 {
-                    var body = capturedMi.Body ?? "";
-                    return SnippetOf(body);
+                    item = app.Session.GetItemFromID(capturedEntryId) as Outlook.MailItem;
+                    return item == null ? "" : SnippetOf(item.Body ?? "");
                 }
                 catch (COMException) { return ""; }
+                finally
+                {
+                    if (item != null && Marshal.IsComObject(item))
+                    {
+                        try { Marshal.ReleaseComObject(item); } catch { }
+                    }
+                }
             };
 
             return new MessageProjectionInput

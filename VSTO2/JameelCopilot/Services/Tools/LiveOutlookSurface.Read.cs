@@ -82,14 +82,16 @@ namespace JameelCopilot.Services.Tools
             {
                 ct.ThrowIfCancellationRequested();
                 var currentId = shortId;
+                var tempFiles = new List<Tuple<AttachmentSummary, string>>();
                 MessageDetail rawDetail = _marshaller.RunAsync(() =>
                 {
+                    Outlook.MailItem item = null;
                     try
                     {
                         var entryId = _ids.Resolve(currentId);
-                        var item = _application.Session.GetItemFromID(entryId) as Outlook.MailItem;
+                        item = _application.Session.GetItemFromID(entryId) as Outlook.MailItem;
                         if (item == null) return null;
-                        return BuildMessageDetail(currentId, item, includeBody, stripOffThread: true);
+                        return BuildMessageDetail(currentId, item, includeBody, stripOffThread: true, tempFiles: capped.Length <= 10 ? tempFiles : null);
                     }
                     catch (COMException ex)
                     {
@@ -100,6 +102,13 @@ namespace JameelCopilot.Services.Tools
                     {
                         try { JameelCopilot.Diagnostics.TraceLog.Write("ReadMessages unknown short id=" + currentId, "LiveOutlookSurface"); } catch { }
                         return null;
+                    }
+                    finally
+                    {
+                        if (item != null && Marshal.IsComObject(item))
+                        {
+                            try { Marshal.ReleaseComObject(item); } catch { }
+                        }
                     }
                 }, ct).GetAwaiter().GetResult();
 
@@ -115,7 +124,12 @@ namespace JameelCopilot.Services.Tools
                         }
                         rawDetail.BodyPlaintext = stripped;
                     }
+                    ExtractAndCleanupTempAttachments(tempFiles);
                     results.Add(rawDetail);
+                }
+                else
+                {
+                    CleanupTempAttachments(tempFiles);
                 }
             }
 
@@ -124,7 +138,12 @@ namespace JameelCopilot.Services.Tools
 
         // Builds a MessageDetail for a single MailItem. Mirrors ReadMessage's
         // projection so the bulk and single tools return identical shapes.
-        private MessageDetail BuildMessageDetail(string shortId, Outlook.MailItem item, bool includeBody, bool stripOffThread = false)
+        private MessageDetail BuildMessageDetail(
+            string shortId,
+            Outlook.MailItem item,
+            bool includeBody,
+            bool stripOffThread = false,
+            List<Tuple<AttachmentSummary, string>> tempFiles = null)
         {
             var body = "";
             bool truncated = false;
@@ -143,22 +162,12 @@ namespace JameelCopilot.Services.Tools
                 }
             }
 
-            var attachments = new List<AttachmentSummary>();
-            try
-            {
-                foreach (Outlook.Attachment att in item.Attachments)
-                {
-                    attachments.Add(new AttachmentSummary
-                    {
-                        Filename = att.FileName,
-                        SizeBytes = att.Size,
-                    });
-                }
-            }
-            catch (COMException) { }
+            var attachments = SaveSupportedAttachmentsToTemp(item, includeBody && tempFiles != null, tempFiles);
 
             string subject = ""; try { subject = item.Subject ?? ""; } catch (COMException) { }
-            string sender = ""; try { sender = item.SenderName ?? item.SenderEmailAddress ?? ""; } catch (COMException) { }
+            string senderName = ""; try { senderName = item.SenderName ?? ""; } catch (COMException) { }
+            string senderAddr = ""; try { senderAddr = item.SenderEmailAddress ?? ""; } catch (COMException) { }
+            string sender = FormatSender(senderName, senderAddr);
             string to = ""; try { to = item.To ?? ""; } catch (COMException) { }
             string cc = ""; try { cc = item.CC ?? ""; } catch (COMException) { }
             DateTimeOffset receivedAt = DateTimeOffset.MinValue;
@@ -197,9 +206,10 @@ namespace JameelCopilot.Services.Tools
                         if (folder == null) continue;
 
                         var filter = "@SQL=" +
-                            "(urn:schemas:httpmail:fromemail LIKE '%" + Escape(recipientEmail) + "%' " +
-                            "OR urn:schemas:httpmail:displayto LIKE '%" + Escape(recipientEmail) + "%' " +
-                            "OR urn:schemas:httpmail:displaycc LIKE '%" + Escape(recipientEmail) + "%')";
+                            "(\"urn:schemas:httpmail:from\" LIKE '%" + Escape(recipientEmail) + "%' " +
+                            "OR \"urn:schemas:httpmail:fromemail\" LIKE '%" + Escape(recipientEmail) + "%' " +
+                            "OR \"urn:schemas:httpmail:displayto\" LIKE '%" + Escape(recipientEmail) + "%' " +
+                            "OR \"urn:schemas:httpmail:displaycc\" LIKE '%" + Escape(recipientEmail) + "%')";
                         Outlook.Items items;
                         try { items = folder.Items.Restrict(filter); }
                         catch (COMException) { continue; }

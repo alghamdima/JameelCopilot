@@ -257,6 +257,23 @@ namespace JameelCopilot.Services.Tools
             var optionalPeople = (args["optional_attendees"] as JArray ?? new JArray()).Where(t => t.Type == JTokenType.String)
                 .Select(t => ((string)t).Trim()).Where(s => s.Length > 0 && !people.Contains(s, StringComparer.OrdinalIgnoreCase))
                 .Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToList();
+            var directory = surface as IPeopleSurface;
+            if (directory != null)
+            {
+                var unresolved = people.Concat(optionalPeople).Where(p => !p.Contains("@")).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (unresolved.Count > 0)
+                {
+                    var resolved = directory.ResolvePeople(unresolved) ?? new PersonMatch[0];
+                    var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var m in resolved)
+                    {
+                        if (!string.IsNullOrEmpty(m?.Query) && !string.IsNullOrEmpty(m.Email))
+                            map[m.Query] = m.Email;
+                    }
+                    people = people.Select(p => map.TryGetValue(p, out var em) ? em : p).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    optionalPeople = optionalPeople.Select(p => map.TryGetValue(p, out var em) ? em : p).Where(s => !people.Contains(s, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                }
+            }
             var checkOptional = args["check_optional_availability"]?.Type == JTokenType.Boolean && (bool)args["check_optional_availability"];
             var ignoreTentative = args["ignore_tentative"]?.Type == JTokenType.Boolean && (bool)args["ignore_tentative"];
             var requiredBuilding = StructuredAnswers.Field(args, "required_room_building", 40);
@@ -545,8 +562,10 @@ namespace JameelCopilot.Services.Tools
         public Task<string> ExecuteAsync(string argsJson, IOutlookSurface surface, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
-            var proposal = MeetingProposal.Read(ToolArgs.Parse(argsJson ?? "{}"));
+            var rawArgs = ToolArgs.Parse(argsJson ?? "{}");
+            var proposal = MeetingProposal.Read(rawArgs);
             if (proposal == null) return Task.FromResult(CalendarArgs.Error("subject and one to five slots (start, end) are required"));
+            var ignoreTentative = rawArgs["ignore_tentative"]?.Type == JTokenType.Boolean && (bool)rawArgs["ignore_tentative"];
 
             var roomDisplay = proposal.Room;
             var roomOptions = new JArray();
@@ -557,12 +576,32 @@ namespace JameelCopilot.Services.Tools
             var selfEmail = org?.User?.Email ?? "";
             var reqAttendees = proposal.Attendees.Where(a => string.IsNullOrEmpty(selfEmail) || !string.Equals(a, selfEmail, StringComparison.OrdinalIgnoreCase)).ToList();
             var optAttendees = (proposal.OptionalAttendees ?? new string[0]).Where(a => string.IsNullOrEmpty(selfEmail) || !string.Equals(a, selfEmail, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (book != null)
+            {
+                var unresolved = reqAttendees.Concat(optAttendees).Where(p => !p.Contains("@")).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (unresolved.Count > 0)
+                {
+                    var resolved = book.ResolvePeople(unresolved) ?? new PersonMatch[0];
+                    var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var m in resolved)
+                    {
+                        if (!string.IsNullOrEmpty(m?.Query) && !string.IsNullOrEmpty(m.Email))
+                            map[m.Query] = m.Email;
+                    }
+                    reqAttendees = reqAttendees.Select(p => map.TryGetValue(p, out var em) ? em : p).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    optAttendees = optAttendees.Select(p => map.TryGetValue(p, out var em) ? em : p).Where(s => !reqAttendees.Contains(s, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    proposal.Attendees = reqAttendees;
+                    proposal.OptionalAttendees = optAttendees;
+                }
+            }
 
             // Every proposed time, one time too, is checked against the user's and the required attendees' calendars, so a
             // time the model made up never reaches the card as free. Times free for everyone are kept alone; when none is
             // (a partial overlap from outlook_find_meeting_times), the times stay and name who is busy.
             List<List<string>> busyAt = null;
             var notRead = new List<string>();
+            var verifiedPeople = new List<string>();
+            var tentativeRelaxed = false;
             var calendar = surface as ICalendarSurface;
             if (calendar != null && proposal.Slots.Count > 0)
             {
@@ -572,19 +611,33 @@ namespace JameelCopilot.Services.Tools
                 {
                     // A calendar that could not be read is not a free one: the result names it.
                     if (!fb.TryGetValue("me", out var own) || string.IsNullOrEmpty(own)) notRead.Add("you");
-                    notRead.AddRange(reqAttendees.Where(p => !fb.TryGetValue(p, out var grid) || string.IsNullOrEmpty(grid)));
-                    List<string> Busy(Tuple<DateTime, DateTime> s)
+                    else verifiedPeople.Add("you");
+                    foreach (var p in reqAttendees)
+                    {
+                        if (!fb.TryGetValue(p, out var grid) || string.IsNullOrEmpty(grid)) notRead.Add(p);
+                        else verifiedPeople.Add(p);
+                    }
+                    List<string> Busy(Tuple<DateTime, DateTime> s, bool allowTentative)
                     {
                         var busy = new List<string>();
-                        if (fb.TryGetValue("me", out var mine) && MeetingTimes.IsFree(mine, earliestDay, s.Item1, s.Item2, ignoreTentative: true) == false) busy.Add("you");
-                        busy.AddRange(reqAttendees.Where(p => fb.TryGetValue(p, out var theirs) && MeetingTimes.IsFree(theirs, earliestDay, s.Item1, s.Item2, ignoreTentative: true) == false));
+                        if (fb.TryGetValue("me", out var mine) && MeetingTimes.IsFree(mine, earliestDay, s.Item1, s.Item2, ignoreTentative: allowTentative) == false) busy.Add("you");
+                        busy.AddRange(reqAttendees.Where(p => fb.TryGetValue(p, out var theirs) && MeetingTimes.IsFree(theirs, earliestDay, s.Item1, s.Item2, ignoreTentative: allowTentative) == false));
                         return busy;
                     }
-                    var freeSlots = proposal.Slots.Where(s => Busy(s).Count == 0).ToList();
+                    var freeSlots = proposal.Slots.Where(s => Busy(s, ignoreTentative).Count == 0).ToList();
+                    if (freeSlots.Count == 0 && !ignoreTentative)
+                    {
+                        var looseSlots = proposal.Slots.Where(s => Busy(s, allowTentative: true).Count == 0).ToList();
+                        if (looseSlots.Count > 0)
+                        {
+                            freeSlots = looseSlots;
+                            tentativeRelaxed = true;
+                        }
+                    }
                     var clearOfBreak = freeSlots.Where(s => !FindMeetingTimesTool.OverlapsBreak(s.Item1, s.Item2)).ToList();
                     if (clearOfBreak.Count > 0) proposal.Slots = clearOfBreak;
                     else if (freeSlots.Count > 0) proposal.Slots = freeSlots;   // free, though over the break
-                    else busyAt = proposal.Slots.Select(Busy).ToList();
+                    else busyAt = proposal.Slots.Select(s => Busy(s, ignoreTentative)).ToList();
                 }
             }
             var someoneBusy = busyAt != null && busyAt.Any(b => b.Count > 0);
@@ -674,7 +727,10 @@ namespace JameelCopilot.Services.Tools
                 new JProperty("room", proposal.Room),
                 new JProperty("status", "Shown to the user, who picks a time to open the meeting request. Nothing is sent: say that you proposed it."
                     + (someoneBusy ? " No time is free for everyone: tell the user who is busy at each time (busy_attendees)." : "")
+                    + (tentativeRelaxed ? " Only slots overlapping tentative invitations were free (tentative_ignored): tell the user." : "")
                     + (notRead.Count > 0 ? " Some calendars could not be read (calendars_not_read): tell the user these times were not checked against them." : "")));
+            if (verifiedPeople.Count > 0) result.Add("calendars_verified", new JArray(verifiedPeople.Cast<object>()));
+            if (tentativeRelaxed) result.Add("tentative_ignored", true);
             if (notRead.Count > 0) result.Add("calendars_not_read", new JArray(notRead.Cast<object>()));
             if (optAttendees.Count > 0)
             {

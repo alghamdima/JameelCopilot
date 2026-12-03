@@ -63,7 +63,7 @@ namespace JameelCopilot.TaskPane.Chat
                     ContentMarkdown = (string)payload?["content_markdown"] ?? "",
                 };
 
-                var saved = _surface.ExportPdf(args, ct);
+                var saved = await Task.Run(() => _surface.ExportPdf(args, ct), ct).ConfigureAwait(false);
                 var fileInfo = new JObject(
                     new JProperty("path", saved?.Path ?? ""),
                     new JProperty("file_url", saved?.FileUrl ?? ""),

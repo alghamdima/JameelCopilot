@@ -97,14 +97,31 @@ namespace JameelCopilot.TaskPane.Chat
             TraceLog.Write("Virtual host mapping set", "WebView2Bootstrap");
         }
 
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Task<CoreWebView2Environment>> _envCache =
+            new System.Collections.Concurrent.ConcurrentDictionary<string, Task<CoreWebView2Environment>>(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>
         /// A WebView2 environment whose crash dumps stay on this PC instead of
         /// being sent to Microsoft.
         /// </summary>
         public static Task<CoreWebView2Environment> CreateEnvironmentAsync(string userDataFolder)
         {
-            var options = new CoreWebView2EnvironmentOptions { IsCustomCrashReportingEnabled = true };
-            return CoreWebView2Environment.CreateAsync(null, userDataFolder, options);
+            if (string.IsNullOrEmpty(userDataFolder))
+            {
+                var opts = new CoreWebView2EnvironmentOptions { IsCustomCrashReportingEnabled = true };
+                return CoreWebView2Environment.CreateAsync(null, userDataFolder, opts);
+            }
+            var key = System.Threading.Thread.CurrentThread.ManagedThreadId + "|" + Path.GetFullPath(userDataFolder);
+            if (_envCache.TryGetValue(key, out var existing) && !existing.IsFaulted && !existing.IsCanceled)
+            {
+                return existing;
+            }
+            var created = CoreWebView2Environment.CreateAsync(
+                null,
+                userDataFolder,
+                new CoreWebView2EnvironmentOptions { IsCustomCrashReportingEnabled = true });
+            _envCache[key] = created;
+            return created;
         }
 
         /// <summary>
@@ -177,13 +194,18 @@ namespace JameelCopilot.TaskPane.Chat
                 && (uri == "about:blank" || uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase)));
         }
 
+        private static bool? _runtimeInstalled;
+
         /// <summary>Returns true if the Evergreen WebView2 runtime is installed on this machine.</summary>
         public static bool IsRuntimeInstalled()
         {
+            if (_runtimeInstalled == true) return true;
             try
             {
                 var version = CoreWebView2Environment.GetAvailableBrowserVersionString();
-                return !string.IsNullOrEmpty(version);
+                var ok = !string.IsNullOrEmpty(version);
+                if (ok) _runtimeInstalled = true;
+                return ok;
             }
             catch (Exception)
             {
@@ -192,26 +214,60 @@ namespace JameelCopilot.TaskPane.Chat
         }
 
         private static readonly object _extractLock = new object();
+        private static readonly System.Collections.Generic.HashSet<string> _extractedFolders =
+            new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// Copies every <c>WebUI\*</c> embedded resource from the JameelCopilot
-        /// assembly into the given folder. Replaces any existing
-        /// files so an upgrade always lands the latest UI. Resources are
-        /// embedded with logical names like
-        /// <c>JameelCopilot.WebUI.index.html</c>.
+        /// assembly into the given folder. Skips rewriting unchanged assets so
+        /// endpoint AV / Solidifier agents do not re-scan every pane open.
         /// </summary>
         internal static void ExtractEmbeddedWebUi(string webUiFolder)
         {
             lock (_extractLock)
             {
-                Directory.CreateDirectory(webUiFolder);
+                var fullFolder = Path.GetFullPath(webUiFolder);
+                var stampPath = Path.Combine(fullFolder, ".jc-webui-stamp");
                 var asm = Assembly.GetExecutingAssembly();
+                var expectedStamp = PageVersion + "|" + asm.ManifestModule.ModuleVersionId.ToString("N");
+
+                if (_extractedFolders.Contains(fullFolder) && File.Exists(Path.Combine(fullFolder, "index.html")))
+                {
+                    return;
+                }
+
+                Directory.CreateDirectory(fullFolder);
                 const string prefix = "JameelCopilot.WebUI.";
-                foreach (var name in asm.GetManifestResourceNames())
+                var resourceNames = asm.GetManifestResourceNames();
+                bool stampMatches = false;
+                try
+                {
+                    stampMatches = File.Exists(stampPath)
+                        && string.Equals(File.ReadAllText(stampPath).Trim(), expectedStamp, StringComparison.Ordinal);
+                }
+                catch { }
+
+                if (stampMatches)
+                {
+                    bool allPresent = true;
+                    foreach (var name in resourceNames)
+                    {
+                        if (!name.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                        var relative = ResourceNameToRelativePath(name.Substring(prefix.Length));
+                        if (!File.Exists(Path.Combine(fullFolder, relative))) { allPresent = false; break; }
+                    }
+                    if (allPresent)
+                    {
+                        _extractedFolders.Add(fullFolder);
+                        return;
+                    }
+                }
+
+                foreach (var name in resourceNames)
                 {
                     if (!name.StartsWith(prefix, StringComparison.Ordinal)) continue;
                     var relative = ResourceNameToRelativePath(name.Substring(prefix.Length));
-                    var targetPath = Path.Combine(webUiFolder, relative);
+                    var targetPath = Path.Combine(fullFolder, relative);
                     Directory.CreateDirectory(Path.GetDirectoryName(targetPath));
 
                     using (var src = asm.GetManifestResourceStream(name))
@@ -230,6 +286,9 @@ namespace JameelCopilot.TaskPane.Chat
                         }
                     }
                 }
+
+                try { File.WriteAllText(stampPath, expectedStamp); } catch { }
+                _extractedFolders.Add(fullFolder);
             }
         }
 

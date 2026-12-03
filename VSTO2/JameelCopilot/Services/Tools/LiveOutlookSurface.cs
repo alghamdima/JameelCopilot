@@ -683,6 +683,18 @@ namespace JameelCopilot.Services.Tools
                 try { return _application.Session.GetDefaultFolder(Outlook.OlDefaultFolders.olFolderInbox); }
                 catch (COMException) { return null; }
             }
+            if (string.Equals(folderId, "sent", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(folderId, "sent_items", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(folderId, "sent items", StringComparison.OrdinalIgnoreCase))
+            {
+                try { return _application.Session.GetDefaultFolder(Outlook.OlDefaultFolders.olFolderSentMail); }
+                catch (COMException) { return null; }
+            }
+            if (string.Equals(folderId, "drafts", StringComparison.OrdinalIgnoreCase))
+            {
+                try { return _application.Session.GetDefaultFolder(Outlook.OlDefaultFolders.olFolderDrafts); }
+                catch (COMException) { return null; }
+            }
             try
             {
                 var entryId = _ids.Resolve(folderId);

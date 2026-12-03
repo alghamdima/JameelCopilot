@@ -335,7 +335,8 @@ namespace JameelCopilot.Services.Tools
                                     new JProperty("start", new JObject(new JProperty("type","string"))),
                                     new JProperty("end", new JObject(new JProperty("type","string"))))))))),
                             new JProperty("agenda", new JObject(new JProperty("type","string"))),
-                            new JProperty("room", new JObject(new JProperty("type","string"))))),
+                            new JProperty("room", new JObject(new JProperty("type","string"))),
+                            new JProperty("ignore_tentative", new JObject(new JProperty("type","boolean"), new JProperty("description", "Treat tentative invitations as free; default false."))))),
                         new JProperty("additionalProperties", false))),
 
                 BuildToolEntry(ResolvePeopleTool.ToolName,

@@ -301,5 +301,28 @@ namespace JameelCopilot.Tests.Services.Tools
 
             Assert.Null(f);
         }
+
+        [Fact]
+        public void DateFrom_WithLocalOffset_NormalizesToUtcForDasl()
+        {
+            var ksa = new DateTimeOffset(2026, 5, 10, 17, 30, 0, TimeSpan.FromHours(3));
+            var f = LiveOutlookSurface.BuildRestrictFilter(new SearchMessagesArgs { DateFrom = ksa });
+            Assert.Contains("'5/10/2026 2:30:00 PM'", f);
+        }
+
+        [Fact]
+        public void BuildIndexedPhraseFilter_UsesCiPhrasematchForBodyAndQuery()
+        {
+            var f = LiveOutlookSurface.BuildIndexedPhraseFilter(new SearchMessagesArgs
+            {
+                Query = "ALJUF",
+                BodyContains = "contract",
+                From = "sara",
+            });
+            Assert.Contains("\"urn:schemas:httpmail:subject\" ci_phrasematch 'ALJUF'", f);
+            Assert.Contains("\"urn:schemas:httpmail:textdescription\" ci_phrasematch 'ALJUF'", f);
+            Assert.Contains("\"urn:schemas:httpmail:textdescription\" ci_phrasematch 'contract'", f);
+            Assert.Contains("\"urn:schemas:httpmail:from\" LIKE '%sara%'", f);
+        }
     }
 }

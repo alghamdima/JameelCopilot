@@ -402,20 +402,56 @@ namespace JameelCopilot.TaskPane.Chat
             private readonly Dictionary<string, string> _names = new Dictionary<string, string>(StringComparer.Ordinal);
             private readonly ChatController _owner;
             private readonly string _assistantId;
+            private readonly object _bufLock = new object();
+            private readonly System.Text.StringBuilder _pendingDelta = new System.Text.StringBuilder();
+            private bool _flushScheduled;
+
             public WebViewSink(ChatController owner, string assistantId)
             {
                 _owner = owner;
                 _assistantId = assistantId;
             }
-            public override void OnTokenDelta(string delta)
+
+            private void FlushPendingDelta()
             {
-                TraceLog.Write("Sink.OnTokenDelta len=" + (delta?.Length ?? 0), "WebViewSink");
+                string chunk;
+                lock (_bufLock)
+                {
+                    if (_pendingDelta.Length == 0) return;
+                    chunk = _pendingDelta.ToString();
+                    _pendingDelta.Clear();
+                }
                 _ = _owner.RunScript(
                     "jameelcopilot.appendTextDelta(" +
-                    JsString(_assistantId) + ", " + JsString(delta) + ");");
+                    JsString(_assistantId) + ", " + JsString(chunk) + ");");
+            }
+
+            public override void OnTokenDelta(string delta)
+            {
+                if (string.IsNullOrEmpty(delta)) return;
+                bool schedule = false;
+                lock (_bufLock)
+                {
+                    _pendingDelta.Append(delta);
+                    if (!_flushScheduled)
+                    {
+                        _flushScheduled = true;
+                        schedule = true;
+                    }
+                }
+                if (schedule)
+                {
+                    _ = Task.Run(async () =>
+                    {
+                        await Task.Delay(35).ConfigureAwait(false);
+                        lock (_bufLock) { _flushScheduled = false; }
+                        FlushPendingDelta();
+                    });
+                }
             }
             public override void OnToolCallStart(string callId, string name, string argsJson)
             {
+                FlushPendingDelta();
                 _names[callId ?? ""] = name;
                 TraceLog.Write("Sink.OnToolCallStart " + name + " id=" + callId, "WebViewSink");
                 _ = _owner.RunScript(
@@ -424,6 +460,7 @@ namespace JameelCopilot.TaskPane.Chat
             }
             public override void OnToolCallResult(string callId, bool ok, string summary, string resultJson)
             {
+                FlushPendingDelta();
                 _names.TryGetValue(callId ?? "", out var name);
                 _owner._windows.Offered(callId, name, ok, resultJson);
                 _owner._rules.Offered(callId, name, ok, resultJson);
@@ -439,15 +476,18 @@ namespace JameelCopilot.TaskPane.Chat
             }
             public override void OnError(string message)
             {
+                FlushPendingDelta();
                 TraceLog.Write("Sink.OnError: " + message, "WebViewSink");
                 _ = _owner.RunScript("jameelcopilot.showError(" + JsString(message ?? "") + ");");
             }
             public override void OnAssistantMessageComplete(string text)
             {
+                FlushPendingDelta();
                 TraceLog.Write("Sink.OnAssistantMessageComplete len=" + (text?.Length ?? 0), "WebViewSink");
             }
             public override void OnRoundBoundary()
             {
+                FlushPendingDelta();
                 TraceLog.Write("Sink.OnRoundBoundary", "WebViewSink");
             }
         }

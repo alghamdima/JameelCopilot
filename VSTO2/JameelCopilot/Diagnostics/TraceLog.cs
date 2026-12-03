@@ -23,6 +23,7 @@ namespace JameelCopilot.Diagnostics
     {
         private static readonly object _lock = new object();
         private static readonly string _logPath;
+        private static StreamWriter _writer;
         private static int _uiThreadId;
         private static readonly DateTime _processStart = DateTime.UtcNow;
 
@@ -35,16 +36,18 @@ namespace JameelCopilot.Diagnostics
                     "JameelCopilot");
                 Directory.CreateDirectory(dir);
                 _logPath = Path.Combine(dir, "trace.log");
-                // Truncate on each process start so logs reflect this session.
-                File.WriteAllText(_logPath,
+                var stream = new FileStream(_logPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite, 4096);
+                _writer = new StreamWriter(stream, System.Text.Encoding.UTF8) { AutoFlush = true };
+                _writer.WriteLine(
                     "=== Jameel Copilot trace start "
                     + DateTime.UtcNow.ToString("o")
                     + " PID=" + System.Diagnostics.Process.GetCurrentProcess().Id
-                    + " ===" + Environment.NewLine);
+                    + " ===");
             }
             catch
             {
                 _logPath = null;
+                _writer = null;
             }
         }
 
@@ -93,7 +96,8 @@ namespace JameelCopilot.Diagnostics
                     Environment.NewLine);
                 lock (_lock)
                 {
-                    File.AppendAllText(_logPath, line);
+                    if (_writer != null) _writer.Write(line);
+                    else File.AppendAllText(_logPath, line);
                 }
             }
             catch
